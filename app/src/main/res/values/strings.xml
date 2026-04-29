@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Gettext Editor</string>
+    <string name="open_file">Open File</string>
+    <string name="save_file">Save</string>
+    <string name="open_another_file">Open another file</string>
+    <string name="edit_translation">Edit Translation</string>
+    <string name="source_label">Source</string>
+    <string name="translation_label">Translation</string>
+    <string name="notes_label">Notes</string>
+    <string name="not_translated">Not translated</string>
+    <string name="enter_translation">Enter translation…</string>
+    <string name="cancel">Cancel</string>
+    <string name="file_saved">File saved</string>
+    <string name="error_loading">Error loading file: %1$s</string>
+    <string name="error_saving">Error saving file: %1$s</string>
+    <string name="open_po_file">Open a .po or .pot file to begin editing</string>
+</resources>

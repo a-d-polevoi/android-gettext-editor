@@ -1,0 +1,68 @@
+package su.some.gettexteditor
+
+import android.content.Intent
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import su.some.gettexteditor.ui.EntryListScreen
+import su.some.gettexteditor.ui.FilePickerScreen
+import su.some.gettexteditor.ui.theme.GettextEditorTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        val viewIntentUri = if (intent?.action == Intent.ACTION_VIEW) intent.data else null
+
+        setContent {
+            GettextEditorTheme {
+                GettextEditorApp(initialUri = viewIntentUri?.toString())
+            }
+        }
+    }
+}
+
+@Composable
+fun GettextEditorApp(
+    vm: FileViewModel = viewModel(),
+    initialUri: String? = null
+) {
+    val uiState by vm.uiState.collectAsStateWithLifecycle()
+
+    // Open file passed via ACTION_VIEW intent on first composition
+    LaunchedEffect(initialUri) {
+        if (initialUri != null && uiState.fileUri == null) {
+            vm.loadFile(android.net.Uri.parse(initialUri))
+        }
+    }
+
+    val openDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { vm.loadFile(it) }
+    }
+
+    if (uiState.fileUri == null && !uiState.isLoading) {
+        FilePickerScreen(
+            onPickFile = { openDocumentLauncher.launch(arrayOf("*/*")) }
+        )
+    } else {
+        EntryListScreen(
+            uiState = uiState,
+            onUpdateEntry = vm::updateEntry,
+            onSave = vm::saveFile,
+            onOpenNewFile = { openDocumentLauncher.launch(arrayOf("*/*")) },
+            onClearError = vm::clearError,
+            onClearSaveSuccess = vm::clearSaveSuccess
+        )
+    }
+}
