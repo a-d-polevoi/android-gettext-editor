@@ -1,0 +1,51 @@
+# F-Droid submission metadata
+# Submit this file as metadata/su.some.gettexteditor.yml
+# in a Merge Request to https://gitlab.com/fdroid/fdroiddata
+
+Categories:
+  - Office
+License: Apache-2.0
+AuthorName: a-d-polevoi
+AuthorEmail: a.d.polevoi@gmail.com
+SourceCode: https://github.com/a-d-polevoi/android-gettext-editor
+IssueTracker: https://github.com/a-d-polevoi/android-gettext-editor/issues
+Changelog: https://github.com/a-d-polevoi/android-gettext-editor/releases
+
+AutoName: Gettext Editor
+Summary: Edit gettext .po and .pot translation files on Android
+Description: |-
+  A simple, focused editor for gettext .po and .pot translation files.
+
+  Open any .po or .pot file from your file manager or any app that can share
+  files. Browse all translation entries, spot untranslated strings at a glance
+  (highlighted in a distinct color), tap an entry to edit its translation, and
+  save — all without leaving your device.
+
+  Features:
+
+  * Open .po / .pot files via the file picker or from external apps (ACTION_VIEW)
+  * Full list of all entries with untranslated ones highlighted
+  * Edit translations with a multiline text field; source string stays visible
+  * Save changes back to the original file
+  * Round-trip safe: preserves comments, header metadata, and obsolete entries
+  * Works fully offline — no internet permission, no analytics, no tracking
+
+  Plural forms (msgid_plural) and message context (msgctxt) are not currently
+  supported.
+
+Binaries: https://github.com/a-d-polevoi/android-gettext-editor/releases/download/v%v/gettexteditor-%v.apk
+
+RepoType: git
+Repo: https://github.com/a-d-polevoi/android-gettext-editor
+
+Builds:
+  - versionName: 1.0.0
+    versionCode: 10000
+    commit: v1.0.0
+    gradle:
+      - yes
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags
+CurrentVersion: 1.0.0
+CurrentVersionCode: 10000
