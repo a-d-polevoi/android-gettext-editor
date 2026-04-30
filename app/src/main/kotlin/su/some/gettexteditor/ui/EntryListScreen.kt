@@ -1,11 +1,15 @@
 package su.some.gettexteditor.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
@@ -19,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -29,18 +34,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import su.some.gettexteditor.EditorUiState
 import su.some.gettexteditor.R
+import su.some.gettexteditor.data.PoEntry
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EntryListScreen(
     uiState: EditorUiState,
     onUpdateEntry: (index: Int, newMsgstr: String) -> Unit,
+    onUpdateEntryPlurals: (index: Int, newMsgstrPlurals: List<String>) -> Unit,
+    onClearFuzzy: (index: Int) -> Unit,
     onSave: () -> Unit,
     onOpenNewFile: () -> Unit,
     onClearError: () -> Unit,
@@ -103,7 +113,15 @@ fun EntryListScreen(
         } else {
             LazyColumn(contentPadding = paddingValues) {
                 itemsIndexed(uiState.entries) { index, entry ->
-                    val isUntranslated = entry.msgstr.isEmpty() && !entry.isHeader
+                    val isUntranslated = !entry.isHeader && !entry.isObsolete && when {
+                        entry.isPlural -> entry.msgstrPlurals.isEmpty() ||
+                            entry.msgstrPlurals.all { it.isEmpty() }
+                        else -> entry.msgstr.isEmpty()
+                    }
+                    val translationPreview = when {
+                        entry.isPlural -> entry.msgstrPlurals.firstOrNull { it.isNotEmpty() }
+                        else -> entry.msgstr.ifEmpty { null }
+                    }
                     ListItem(
                         headlineContent = {
                             Text(
@@ -113,28 +131,20 @@ fun EntryListScreen(
                             )
                         },
                         supportingContent = {
-                            if (entry.msgstr.isNotEmpty()) {
-                                Text(
-                                    text = entry.msgstr,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            } else {
-                                Text(
-                                    text = stringResource(R.string.not_translated),
-                                    fontStyle = FontStyle.Italic,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        trailingContent = {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = stringResource(R.string.edit_translation)
+                            EntryListSupportingContent(
+                                entry = entry,
+                                translationPreview = translationPreview,
+                                isUntranslated = isUntranslated
                             )
                         },
+                        trailingContent = if (!entry.isObsolete) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Edit,
+                                    contentDescription = stringResource(R.string.edit_translation)
+                                )
+                            }
+                        } else null,
                         colors = if (isUntranslated) {
                             ListItemDefaults.colors(
                                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
@@ -142,7 +152,9 @@ fun EntryListScreen(
                         } else {
                             ListItemDefaults.colors()
                         },
-                        modifier = Modifier.clickable { editingIndex = index }
+                        modifier = Modifier.clickable(enabled = !entry.isObsolete) {
+                            editingIndex = index
+                        }
                     )
                     HorizontalDivider()
                 }
@@ -155,12 +167,81 @@ fun EntryListScreen(
         if (entry != null) {
             EntryEditDialog(
                 entry = entry,
-                onConfirm = { newMsgstr ->
+                pluralCount = uiState.pluralCount,
+                onConfirmSingular = { newMsgstr ->
                     onUpdateEntry(idx, newMsgstr)
                     editingIndex = null
                 },
+                onConfirmPlural = { newPlurals ->
+                    onUpdateEntryPlurals(idx, newPlurals)
+                    editingIndex = null
+                },
+                onClearFuzzy = { onClearFuzzy(idx) },
                 onDismiss = { editingIndex = null }
             )
         }
+    }
+}
+
+@Composable
+private fun EntryListSupportingContent(
+    entry: PoEntry,
+    translationPreview: String?,
+    isUntranslated: Boolean
+) {
+    val badges = buildList {
+        if (entry.isFuzzy) add(Pair(stringResource(R.string.badge_fuzzy), 0))   // 0 = fuzzy
+        if (entry.isPlural) add(Pair(stringResource(R.string.badge_plural), 1))
+        if (entry.isObsolete) add(Pair(stringResource(R.string.badge_obsolete), 2))
+        entry.msgctxt?.let { add(Pair("ctx: ${it.take(20)}", 3)) }
+    }
+
+    if (translationPreview != null) {
+        Text(
+            text = translationPreview,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodySmall
+        )
+    } else if (isUntranslated) {
+        Text(
+            text = stringResource(R.string.not_translated),
+            fontStyle = FontStyle.Italic,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    if (badges.isNotEmpty()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.paddingFromBaseline(top = 8.dp)
+        ) {
+            badges.forEach { (label, type) ->
+                EntryBadge(
+                    text = label,
+                    containerColor = when (type) {
+                        0 -> MaterialTheme.colorScheme.tertiaryContainer
+                        1 -> MaterialTheme.colorScheme.secondaryContainer
+                        2 -> MaterialTheme.colorScheme.surfaceVariant
+                        else -> MaterialTheme.colorScheme.surfaceVariant
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EntryBadge(text: String, containerColor: Color) {
+    Surface(
+        shape = RoundedCornerShape(4.dp),
+        color = containerColor
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+        )
     }
 }

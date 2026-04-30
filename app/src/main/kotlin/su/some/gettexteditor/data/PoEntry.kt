@@ -2,7 +2,17 @@ package su.some.gettexteditor.data
 
 data class PoEntry(
     val comments: List<String> = emptyList(),
+    val msgctxt: String? = null,
     val msgid: String = "",
+    val msgidPlural: String? = null,
     val msgstr: String = "",
-    val isHeader: Boolean = msgid.isEmpty()
-)
+    val msgstrPlurals: List<String> = emptyList(),
+    val isObsolete: Boolean = false
+) {
+    val isHeader: Boolean get() = msgid.isEmpty() && !isObsolete
+    val isPlural: Boolean get() = msgidPlural != null
+    val isFuzzy: Boolean get() = comments.any { line ->
+        line.startsWith("#,") &&
+            line.removePrefix("#,").split(",").any { it.trim() == "fuzzy" }
+    }
+}

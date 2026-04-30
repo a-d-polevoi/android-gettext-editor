@@ -59,6 +59,8 @@ fun GettextEditorApp(
         EntryListScreen(
             uiState = uiState,
             onUpdateEntry = vm::updateEntry,
+            onUpdateEntryPlurals = vm::updateEntryPlurals,
+            onClearFuzzy = vm::clearFuzzy,
             onSave = vm::saveFile,
             onOpenNewFile = { openDocumentLauncher.launch(arrayOf("*/*")) },
             onClearError = vm::clearError,

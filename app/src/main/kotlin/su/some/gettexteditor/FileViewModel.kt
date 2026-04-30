@@ -23,7 +23,8 @@ data class EditorUiState(
     val isDirty: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
-    val saveSuccess: Boolean = false
+    val saveSuccess: Boolean = false,
+    val pluralCount: Int = 2
 )
 
 class FileViewModel(application: Application) : AndroidViewModel(application) {
@@ -51,13 +52,15 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val entries = withContext(Dispatchers.Default) { PoParser.parse(text) }
                 val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
+                val pluralCount = extractPluralCount(entries)
                 _uiState.update {
                     it.copy(
                         fileUri = uri,
                         fileName = fileName,
                         entries = entries,
                         isDirty = false,
-                        isLoading = false
+                        isLoading = false,
+                        pluralCount = pluralCount
                     )
                 }
             } catch (e: Exception) {
@@ -70,6 +73,30 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             val updated = state.entries.toMutableList()
             updated[index] = updated[index].copy(msgstr = newMsgstr)
+            state.copy(entries = updated, isDirty = true)
+        }
+    }
+
+    fun updateEntryPlurals(index: Int, newMsgstrPlurals: List<String>) {
+        _uiState.update { state ->
+            val updated = state.entries.toMutableList()
+            updated[index] = updated[index].copy(msgstrPlurals = newMsgstrPlurals)
+            state.copy(entries = updated, isDirty = true)
+        }
+    }
+
+    fun clearFuzzy(index: Int) {
+        _uiState.update { state ->
+            val updated = state.entries.toMutableList()
+            val entry = updated[index]
+            val newComments = entry.comments.mapNotNull { line ->
+                if (line.startsWith("#,")) {
+                    val tokens = line.removePrefix("#,").split(",")
+                        .map { it.trim() }.filter { it.isNotEmpty() && it != "fuzzy" }
+                    if (tokens.isEmpty()) null else "#, ${tokens.joinToString(", ")}"
+                } else line
+            }
+            updated[index] = entry.copy(comments = newComments)
             state.copy(entries = updated, isDirty = true)
         }
     }
@@ -99,4 +126,10 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
     fun clearError() = _uiState.update { it.copy(errorMessage = null) }
 
     fun clearSaveSuccess() = _uiState.update { it.copy(saveSuccess = false) }
+
+    private fun extractPluralCount(entries: List<PoEntry>): Int {
+        val headerMsgstr = entries.firstOrNull { it.isHeader }?.msgstr ?: return 2
+        val line = headerMsgstr.lines().firstOrNull { it.startsWith("Plural-Forms:") } ?: return 2
+        return Regex("""nplurals\s*=\s*(\d+)""").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 2
+    }
 }

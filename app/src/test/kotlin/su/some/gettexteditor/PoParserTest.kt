@@ -1,6 +1,8 @@
 package su.some.gettexteditor
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import su.some.gettexteditor.data.PoParser
@@ -114,8 +116,35 @@ class PoParserTest {
         assertEquals("a\"b", PoParser.decodeString("\"a\\\"b\""))
     }
 
+    // --- obsolete entries ---
+
     @Test
-    fun `obsolete entries treated as comments`() {
+    fun `obsolete block is parsed as isObsolete=true entry`() {
+        val input = """
+            #~ msgid "Old"
+            #~ msgstr "Alt"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertEquals(1, entries.size)
+        assertTrue(entries[0].isObsolete)
+        assertEquals("Old", entries[0].msgid)
+        assertEquals("Alt", entries[0].msgstr)
+    }
+
+    @Test
+    fun `obsolete entry has isHeader false even with empty msgid`() {
+        val input = """
+            #~ msgid ""
+            #~ msgstr "something"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertEquals(1, entries.size)
+        assertTrue(entries[0].isObsolete)
+        assertFalse(entries[0].isHeader)
+    }
+
+    @Test
+    fun `obsolete block followed by real entry parses both`() {
         val input = """
             #~ msgid "Old"
             #~ msgstr "Alt"
@@ -124,9 +153,140 @@ class PoParserTest {
             msgstr "Neu"
         """.trimIndent()
         val entries = PoParser.parse(input)
-        // obsolete block becomes a comment on the next real entry, or a standalone entry with no msgid
-        // Either way, "New"/"Neu" entry must be present
-        val newEntry = entries.find { it.msgid == "New" }
-        assertEquals("Neu", newEntry?.msgstr)
+        assertEquals(2, entries.size)
+        assertTrue(entries[0].isObsolete)
+        assertEquals("Old", entries[0].msgid)
+        assertFalse(entries[1].isObsolete)
+        assertEquals("New", entries[1].msgid)
+        assertEquals("Neu", entries[1].msgstr)
+    }
+
+    // --- msgctxt ---
+
+    @Test
+    fun `msgctxt is parsed and stored`() {
+        val input = """
+            msgctxt "menu"
+            msgid "Open"
+            msgstr "Ouvrir"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertEquals(1, entries.size)
+        assertEquals("menu", entries[0].msgctxt)
+        assertEquals("Open", entries[0].msgid)
+        assertEquals("Ouvrir", entries[0].msgstr)
+    }
+
+    @Test
+    fun `two entries with same msgid but different msgctxt are distinct`() {
+        val input = """
+            msgctxt "menu"
+            msgid "Open"
+            msgstr "Ouvrir (menu)"
+
+            msgctxt "dialog"
+            msgid "Open"
+            msgstr "Ouvrir (dialog)"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertEquals(2, entries.size)
+        assertEquals("menu", entries[0].msgctxt)
+        assertEquals("dialog", entries[1].msgctxt)
+    }
+
+    @Test
+    fun `entry without msgctxt has null msgctxt`() {
+        val input = "msgid \"src\"\nmsgstr \"tgt\""
+        val entries = PoParser.parse(input)
+        assertNull(entries[0].msgctxt)
+    }
+
+    // --- plural forms ---
+
+    @Test
+    fun `plural entry parses msgidPlural and msgstrPlurals`() {
+        val input = """
+            msgid "One item"
+            msgid_plural "%d items"
+            msgstr[0] "Ein Eintrag"
+            msgstr[1] "%d Einträge"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertEquals(1, entries.size)
+        assertTrue(entries[0].isPlural)
+        assertEquals("One item", entries[0].msgid)
+        assertEquals("%d items", entries[0].msgidPlural)
+        assertEquals("", entries[0].msgstr)
+        assertEquals(2, entries[0].msgstrPlurals.size)
+        assertEquals("Ein Eintrag", entries[0].msgstrPlurals[0])
+        assertEquals("%d Einträge", entries[0].msgstrPlurals[1])
+    }
+
+    @Test
+    fun `plural entry with multiline forms concatenates correctly`() {
+        val input = """
+            msgid "key"
+            msgid_plural "keys"
+            msgstr[0] ""
+            "form zero\n"
+            msgstr[1] ""
+            "form one\n"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertEquals(1, entries.size)
+        assertEquals("form zero\n", entries[0].msgstrPlurals[0])
+        assertEquals("form one\n", entries[0].msgstrPlurals[1])
+    }
+
+    @Test
+    fun `non-plural entry has null msgidPlural and empty msgstrPlurals`() {
+        val input = "msgid \"src\"\nmsgstr \"tgt\""
+        val entries = PoParser.parse(input)
+        assertNull(entries[0].msgidPlural)
+        assertTrue(entries[0].msgstrPlurals.isEmpty())
+        assertFalse(entries[0].isPlural)
+    }
+
+    // --- fuzzy flag ---
+
+    @Test
+    fun `isFuzzy is true when comment contains fuzzy flag`() {
+        val input = """
+            #, fuzzy
+            msgid "Source"
+            msgstr "Target"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertTrue(entries[0].isFuzzy)
+    }
+
+    @Test
+    fun `isFuzzy is false for entry without fuzzy flag`() {
+        val input = "msgid \"src\"\nmsgstr \"tgt\""
+        val entries = PoParser.parse(input)
+        assertFalse(entries[0].isFuzzy)
+    }
+
+    @Test
+    fun `isFuzzy is true when fuzzy mixed with other flags`() {
+        val input = """
+            #, fuzzy, c-format
+            msgid "Source"
+            msgstr "Target"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertTrue(entries[0].isFuzzy)
+        // full original comment line is preserved
+        assertEquals("#, fuzzy, c-format", entries[0].comments[0])
+    }
+
+    // --- extended escape sequences ---
+
+    @Test
+    fun `decodeString handles a b f v escapes`() {
+        assertEquals("\u0007", PoParser.decodeString("\"\\a\""))
+        assertEquals("\b",     PoParser.decodeString("\"\\b\""))
+        assertEquals("\u000C", PoParser.decodeString("\"\\f\""))
+        assertEquals("\u000B", PoParser.decodeString("\"\\v\""))
     }
 }

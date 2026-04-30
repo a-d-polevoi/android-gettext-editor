@@ -15,4 +15,12 @@
     <string name="error_loading">Error loading file: %1$s</string>
     <string name="error_saving">Error saving file: %1$s</string>
     <string name="open_po_file">Open a .po or .pot file to begin editing</string>
+    <string name="context_label">Context</string>
+    <string name="source_plural_label">Source (plural)</string>
+    <string name="plural_form_label">Form %1$d</string>
+    <string name="fuzzy_warning">Needs review (fuzzy)</string>
+    <string name="clear_fuzzy">Mark reviewed</string>
+    <string name="badge_fuzzy">fuzzy</string>
+    <string name="badge_plural">plural</string>
+    <string name="badge_obsolete">obsolete</string>
 </resources>

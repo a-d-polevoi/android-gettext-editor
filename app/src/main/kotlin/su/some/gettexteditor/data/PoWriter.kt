@@ -5,27 +5,36 @@ object PoWriter {
     fun write(entries: List<PoEntry>): String {
         val sb = StringBuilder()
         entries.forEachIndexed { index, entry ->
+            // Comments are always written as-is (they already carry their own prefix: #, #., #:, #,, #~)
             entry.comments.forEach { comment -> sb.appendLine(comment) }
 
-            val msgidEncoded = encodeValue(entry.msgid)
-            if (msgidEncoded.size == 1) {
-                sb.appendLine("msgid ${msgidEncoded[0]}")
-            } else {
-                sb.appendLine("msgid ${msgidEncoded[0]}")
-                msgidEncoded.drop(1).forEach { sb.appendLine(it) }
-            }
+            val p = if (entry.isObsolete) "#~ " else ""
 
-            val msgstrEncoded = encodeValue(entry.msgstr)
-            if (msgstrEncoded.size == 1) {
-                sb.appendLine("msgstr ${msgstrEncoded[0]}")
+            entry.msgctxt?.let { writeField(sb, "msgctxt", it, p) }
+            writeField(sb, "msgid", entry.msgid, p)
+            entry.msgidPlural?.let { writeField(sb, "msgid_plural", it, p) }
+
+            if (entry.isPlural) {
+                if (entry.msgstrPlurals.isEmpty()) {
+                    sb.appendLine("${p}msgstr[0] \"\"")
+                } else {
+                    entry.msgstrPlurals.forEachIndexed { i, form ->
+                        writeField(sb, "msgstr[$i]", form, p)
+                    }
+                }
             } else {
-                sb.appendLine("msgstr ${msgstrEncoded[0]}")
-                msgstrEncoded.drop(1).forEach { sb.appendLine(it) }
+                writeField(sb, "msgstr", entry.msgstr, p)
             }
 
             if (index < entries.size - 1) sb.appendLine()
         }
         return sb.toString()
+    }
+
+    private fun writeField(sb: StringBuilder, keyword: String, value: String, prefix: String) {
+        val encoded = encodeValue(value)
+        sb.appendLine("$prefix$keyword ${encoded[0]}")
+        encoded.drop(1).forEach { sb.appendLine("$prefix$it") }
     }
 
     internal fun encodeValue(value: String): List<String> {
@@ -48,12 +57,16 @@ object PoWriter {
         val sb = StringBuilder()
         for (ch in raw) {
             when (ch) {
-                '\\'  -> sb.append("\\\\")
-                '"'   -> sb.append("\\\"")
-                '\n'  -> sb.append("\\n")
-                '\t'  -> sb.append("\\t")
-                '\r'  -> sb.append("\\r")
-                else  -> sb.append(ch)
+                '\\'     -> sb.append("\\\\")
+                '"'      -> sb.append("\\\"")
+                '\n'     -> sb.append("\\n")
+                '\t'     -> sb.append("\\t")
+                '\r'     -> sb.append("\\r")
+                '\u0007' -> sb.append("\\a")
+                '\b'     -> sb.append("\\b")
+                '\u000C' -> sb.append("\\f")
+                '\u000B' -> sb.append("\\v")
+                else     -> sb.append(ch)
             }
         }
         return sb.toString()
