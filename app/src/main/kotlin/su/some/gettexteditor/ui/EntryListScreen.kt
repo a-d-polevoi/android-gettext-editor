@@ -3,9 +3,12 @@ package su.some.gettexteditor.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -13,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -112,6 +116,10 @@ fun EntryListScreen(
             }
         } else {
             LazyColumn(contentPadding = paddingValues) {
+                item {
+                    TranslationProgressHeader(entries = uiState.entries)
+                    HorizontalDivider()
+                }
                 itemsIndexed(uiState.entries) { index, entry ->
                     val isUntranslated = !entry.isHeader && !entry.isObsolete && when {
                         entry.isPlural -> entry.msgstrPlurals.isEmpty() ||
@@ -122,6 +130,33 @@ fun EntryListScreen(
                         entry.isPlural -> entry.msgstrPlurals.firstOrNull { it.isNotEmpty() }
                         else -> entry.msgstr.ifEmpty { null }
                     }
+                    val statusIcon: (@Composable () -> Unit)? = when {
+                        entry.isHeader || entry.isObsolete -> null
+                        entry.isFuzzy -> ({
+                            Icon(
+                                painter = painterResource(R.drawable.ic_warning),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        })
+                        isUntranslated -> ({
+                            Icon(
+                                painter = painterResource(R.drawable.ic_radio_button_unchecked),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        })
+                        else -> ({
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check_circle),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        })
+                    }
                     ListItem(
                         headlineContent = {
                             Text(
@@ -130,6 +165,7 @@ fun EntryListScreen(
                                 overflow = TextOverflow.Ellipsis
                             )
                         },
+                        leadingContent = statusIcon,
                         supportingContent = {
                             EntryListSupportingContent(
                                 entry = entry,
@@ -180,6 +216,37 @@ fun EntryListScreen(
                 onDismiss = { editingIndex = null }
             )
         }
+    }
+}
+
+@Composable
+private fun TranslationProgressHeader(entries: List<PoEntry>) {
+    val translatableEntries = entries.filter { !it.isHeader && !it.isObsolete }
+    val total = translatableEntries.size
+    val translated = translatableEntries.count { entry ->
+        if (entry.isPlural) entry.msgstrPlurals.any { it.isNotEmpty() }
+        else entry.msgstr.isNotEmpty()
+    }
+    val fuzzyCount = translatableEntries.count { it.isFuzzy }
+    val progress = if (total > 0) translated.toFloat() / total else 0f
+
+    Column(
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        val summary = buildString {
+            append("$translated / $total translated")
+            if (fuzzyCount > 0) append("  ·  $fuzzyCount fuzzy")
+        }
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
