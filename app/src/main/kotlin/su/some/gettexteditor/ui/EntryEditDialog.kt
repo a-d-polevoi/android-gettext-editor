@@ -40,8 +40,8 @@ fun EntryEditDialog(
     onClearFuzzy: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var editText by remember(entry) { mutableStateOf(entry.msgstr) }
-    val pluralTexts: SnapshotStateList<String>? = remember(entry) {
+    var editText by remember(entry.msgid, entry.msgctxt) { mutableStateOf(entry.msgstr) }
+    val pluralTexts: SnapshotStateList<String>? = remember(entry.msgid, entry.msgctxt) {
         if (entry.isPlural) {
             val forms = entry.msgstrPlurals.toMutableList()
             while (forms.size < pluralCount) forms.add("")
