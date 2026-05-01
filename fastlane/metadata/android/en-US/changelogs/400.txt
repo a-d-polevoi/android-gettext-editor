@@ -1,0 +1,7 @@
+• Status icons per entry: ✓ translated, ⚠ fuzzy, ○ untranslated
+• Translation progress bar showing translated / total count
+• Search entries by source text or translation
+• Filter chips: All / Untranslated / Fuzzy
+• "Next Untranslated" button to jump to the next entry needing work
+• Fix: clearing fuzzy flag no longer discards your in-progress edit
+• Fix: "Next Untranslated" now scrolls to the correct entry
