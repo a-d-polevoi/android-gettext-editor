@@ -67,6 +67,7 @@ import su.some.gettexteditor.data.PoEntry
 
 private enum class StatusFilter { ALL, UNTRANSLATED, FUZZY }
 private enum class DiscardTarget { OPEN_FILE, NAVIGATE_BACK }
+private enum class BadgeType { FUZZY, PLURAL, OBSOLETE, CONTEXT }
 
 private fun PoEntry.isUntranslatedEntry(): Boolean =
     !isHeader && !isObsolete && when {
@@ -136,7 +137,7 @@ fun EntryListScreen(
 
         val posInFiltered = filteredIndices.indexOf(next)
         if (posInFiltered >= 0) {
-            coroutineScope.launch { listState.animateScrollToItem(posInFiltered + 1) }
+            coroutineScope.launch { listState.animateScrollToItem(posInFiltered) }
             editingIndex = next
         } else {
             statusFilter = StatusFilter.ALL
@@ -168,7 +169,7 @@ fun EntryListScreen(
         val target = pendingScrollToIndex ?: return@LaunchedEffect
         val pos = filteredIndices.indexOf(target)
         if (pos >= 0) {
-            listState.animateScrollToItem(pos + 1)
+            listState.animateScrollToItem(pos)
             editingIndex = target
             pendingScrollToIndex = null
         }
@@ -452,10 +453,11 @@ private fun TranslationProgressHeader(entries: List<PoEntry>) {
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val summary = buildString {
-            append("$translated / $total translated")
-            if (fuzzyCount > 0) append("  ·  $fuzzyCount fuzzy")
-        }
+        val translatedText = stringResource(R.string.progress_translated, translated, total)
+        val summary = if (fuzzyCount > 0)
+            "$translatedText  ·  ${stringResource(R.string.progress_fuzzy, fuzzyCount)}"
+        else
+            translatedText
         Text(
             text = summary,
             style = MaterialTheme.typography.bodySmall,
@@ -474,11 +476,11 @@ private fun EntryListSupportingContent(
     translationPreview: String?,
     isUntranslated: Boolean
 ) {
-    val badges = buildList {
-        if (entry.isFuzzy) add(Pair(stringResource(R.string.badge_fuzzy), 0))   // 0 = fuzzy
-        if (entry.isPlural) add(Pair(stringResource(R.string.badge_plural), 1))
-        if (entry.isObsolete) add(Pair(stringResource(R.string.badge_obsolete), 2))
-        entry.msgctxt?.let { add(Pair("ctx: ${it.take(20)}", 3)) }
+    val badges = buildList<Pair<String, BadgeType>> {
+        if (entry.isFuzzy)    add(Pair(stringResource(R.string.badge_fuzzy),    BadgeType.FUZZY))
+        if (entry.isPlural)   add(Pair(stringResource(R.string.badge_plural),   BadgeType.PLURAL))
+        if (entry.isObsolete) add(Pair(stringResource(R.string.badge_obsolete), BadgeType.OBSOLETE))
+        entry.msgctxt?.let    { add(Pair("ctx: ${it.take(20)}",                 BadgeType.CONTEXT)) }
     }
 
     if (translationPreview != null) {
@@ -506,10 +508,10 @@ private fun EntryListSupportingContent(
                 EntryBadge(
                     text = label,
                     containerColor = when (type) {
-                        0 -> MaterialTheme.colorScheme.tertiaryContainer
-                        1 -> MaterialTheme.colorScheme.secondaryContainer
-                        2 -> MaterialTheme.colorScheme.surfaceVariant
-                        else -> MaterialTheme.colorScheme.surfaceVariant
+                        BadgeType.FUZZY    -> MaterialTheme.colorScheme.tertiaryContainer
+                        BadgeType.PLURAL   -> MaterialTheme.colorScheme.secondaryContainer
+                        BadgeType.OBSOLETE -> MaterialTheme.colorScheme.surfaceVariant
+                        BadgeType.CONTEXT  -> MaterialTheme.colorScheme.surfaceVariant
                     }
                 )
             }

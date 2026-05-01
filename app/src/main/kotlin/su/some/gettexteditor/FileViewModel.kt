@@ -40,7 +40,7 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                 val text = withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver
                         .openInputStream(uri)
-                        ?.use { it.readBytes().toString(Charsets.UTF_8).trimStart('﻿') }
+                        ?.use { it.readBytes().toString(Charsets.UTF_8).removePrefix("﻿") }
                         ?: error("Cannot open file")
                 }
                 // Persist URI permission so we can write back after process death
@@ -51,8 +51,9 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 val entries = withContext(Dispatchers.Default) { PoParser.parse(text) }
+                // Content URIs have lastPathSegment like "primary:Downloads/file.po"; take the part after the last '/'
                 val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
-                val pluralCount = extractPluralCount(entries)
+                val pluralCount = PoParser.extractPluralCount(entries)
                 _uiState.update {
                     it.copy(
                         fileUri = uri,
@@ -132,9 +133,4 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
 
     fun clearFile() = _uiState.update { EditorUiState() }
 
-    private fun extractPluralCount(entries: List<PoEntry>): Int {
-        val headerMsgstr = entries.firstOrNull { it.isHeader }?.msgstr ?: return 2
-        val line = headerMsgstr.lines().firstOrNull { it.startsWith("Plural-Forms:") } ?: return 2
-        return Regex("""nplurals\s*=\s*(\d+)""").find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 2
-    }
 }

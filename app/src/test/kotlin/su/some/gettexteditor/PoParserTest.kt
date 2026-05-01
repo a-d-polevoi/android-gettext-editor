@@ -280,6 +280,50 @@ class PoParserTest {
         assertEquals("#, fuzzy, c-format", entries[0].comments[0])
     }
 
+    // --- CRLF line endings ---
+
+    @Test
+    fun `CRLF line endings parse identically to LF`() {
+        val lf   = "msgid \"Hello\"\nmsgstr \"Hola\""
+        val crlf = "msgid \"Hello\"\r\nmsgstr \"Hola\""
+        val lfResult   = PoParser.parse(lf)
+        val crlfResult = PoParser.parse(crlf)
+        assertEquals(lfResult.size, crlfResult.size)
+        assertEquals(lfResult[0].msgid,  crlfResult[0].msgid)
+        assertEquals(lfResult[0].msgstr, crlfResult[0].msgstr)
+    }
+
+    // --- extractPluralCount ---
+
+    @Test
+    fun `extractPluralCount returns nplurals from Plural-Forms header`() {
+        val input = """
+            msgid ""
+            msgstr ""
+            "Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : 1);\n"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertEquals(3, PoParser.extractPluralCount(entries))
+    }
+
+    @Test
+    fun `extractPluralCount defaults to 2 when no header entry`() {
+        val input = "msgid \"Hello\"\nmsgstr \"Hola\""
+        val entries = PoParser.parse(input)
+        assertEquals(2, PoParser.extractPluralCount(entries))
+    }
+
+    @Test
+    fun `extractPluralCount defaults to 2 when header lacks Plural-Forms`() {
+        val input = """
+            msgid ""
+            msgstr ""
+            "Content-Type: text/plain; charset=UTF-8\n"
+        """.trimIndent()
+        val entries = PoParser.parse(input)
+        assertEquals(2, PoParser.extractPluralCount(entries))
+    }
+
     // --- extended escape sequences ---
 
     @Test

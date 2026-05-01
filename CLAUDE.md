@@ -32,20 +32,22 @@ Android app for editing `.po` / `.pot` gettext translation files on-device. Buil
 | Class | Role |
 |---|---|
 | `FileViewModel` | Single AndroidViewModel holding `EditorUiState` (StateFlow). Owns `loadFile()`, `updateEntry()`, `updateEntryPlurals()`, `clearFuzzy()`, `saveFile()`. |
-| `PoParser` (singleton object) | Parses `.po` text into `List<PoEntry>`. Handles multiline values, escape sequences, comments, obsolete entries (`#~`), `msgctxt`, and plural forms (`msgid_plural` / `msgstr[N]`). |
+| `PoParser` (singleton object) | Parses `.po` text into `List<PoEntry>`. Also owns `extractPluralCount(entries)` — placed here because it is a pure function over `List<PoEntry>` and needs to be testable without Android infrastructure. |
 | `PoWriter` (singleton object) | Serializes `List<PoEntry>` back to `.po` text. Splits long strings across multiple quoted lines. |
-| `PoEntry` | Data class with all gettext fields. Computed properties: `isHeader` (msgid empty and not obsolete), `isPlural` (msgidPlural != null), `isFuzzy` (has `#, fuzzy` comment flag). |
+| `PoEntry` | Data class with all gettext fields. Computed properties: `isHeader` (msgid empty and not obsolete), `isPlural` (msgidPlural != null), `isFuzzy` (has `#, fuzzy` flag — uses exact token split, not substring match). |
 | `MainActivity` | Handles `ACTION_VIEW` intent for external `.po` file opens, and document picker result via `ActivityResultContracts.OpenDocument`. |
 
 ### UI Screens
 
 - **`FilePickerScreen`** — entry point, single "Open File" button
-- **`EntryListScreen`** — `LazyColumn` of entries with a progress header (translated/total + fuzzy count + linear progress bar); each entry shows a status icon (check/warning/empty circle), badges for fuzzy/plural/obsolete/context, and highlights untranslated rows with error container color; TopAppBar with Save/Open icons; SnackbarHost for errors and save success
-- **`EntryEditDialog`** — `AlertDialog` showing selectable source text (`msgid` and optional `msgidPlural`), optional `msgctxt`, fuzzy warning with a "Clear fuzzy" button, and one or more `OutlinedTextField`s for translation (one per plural form when `isPlural`, otherwise a single field)
+- **`EntryListScreen`** — `LazyColumn` of entries with search, status filter chips (All / Untranslated / Fuzzy), a progress header, and an Extended FAB for "Next Untranslated". Most local UI state lives here: `editingIndex`, `searchQuery`, `statusFilter`, `discardTarget`, `pendingScrollToIndex`.
+- **`EntryEditDialog`** — `AlertDialog` showing selectable source text, optional `msgctxt`, fuzzy warning with "Mark reviewed" button, and one or more `OutlinedTextField`s for translation (one per plural form). Confirming auto-advances to the next untranslated entry.
 
-### State
+### State split
 
-`EditorUiState` in `FileViewModel`:
+`FileViewModel` owns all persistent/file state (`EditorUiState`). `EntryListScreen` owns all transient UI state. The two communicate only through the `uiState: EditorUiState` parameter and callback lambdas — there is no shared mutable state between them.
+
+`EditorUiState`:
 ```kotlin
 data class EditorUiState(
     val fileUri: Uri? = null,
@@ -55,28 +57,29 @@ data class EditorUiState(
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val saveSuccess: Boolean = false,
-    val pluralCount: Int = 2   // extracted from Plural-Forms header
+    val pluralCount: Int = 2   // extracted from Plural-Forms header by PoParser.extractPluralCount
 )
 ```
 
-`PoEntry` data class:
-```kotlin
-data class PoEntry(
-    val comments: List<String> = emptyList(),
-    val msgctxt: String? = null,
-    val msgid: String = "",
-    val msgidPlural: String? = null,
-    val msgstr: String = "",
-    val msgstrPlurals: List<String> = emptyList(),
-    val isObsolete: Boolean = false
-)
-// computed: isHeader, isPlural, isFuzzy
-```
+### Non-obvious behaviors
+
+- **File save uses `"wt"` mode** (write + truncate) on the `ContentResolver` `OutputStream`. This is critical to avoid stale bytes when the new content is shorter than the old. The matching persistent URI permission is taken during `loadFile()`.
+- **BOM stripping:** `loadFile()` calls `removePrefix("﻿")` on the raw UTF-8 string before parsing.
+- **Pending scroll:** When "Next Untranslated" lands on an entry that is filtered out, `EntryListScreen` clears the search/filter and stores the target index in `pendingScrollToIndex`. A `LaunchedEffect` on `(pendingScrollToIndex, filteredIndices)` fires once the filter resets and the item becomes visible, then scrolls and opens the dialog.
+- **`filteredIndices`** is a `remember`-computed `List<Int>` mapping visible list positions to `uiState.entries` indices. All scrolling uses these positions directly (0-based, no header item offset).
 
 ## PO Format Notes
 
 - `PoParser` and `PoWriter` support the full gettext standard: `msgctxt`, `msgid_plural`, `msgstr[N]` plural forms, obsolete entries (`#~`), and fuzzy flags (`#, fuzzy`).
-- `pluralCount` is read from `nplurals=N` in the `Plural-Forms:` header entry; defaults to 2 if absent.
-- Obsolete entries are parsed into real `PoEntry` fields (with `isObsolete = true`), not treated as opaque comment lines. They are read-only in the UI.
-- File is saved with `"wt"` mode (truncate), requiring a persistent URI permission taken in `loadFile()`.
+- Obsolete entries are parsed into real `PoEntry` fields (`isObsolete = true`), not treated as opaque comment lines. They are read-only in the UI.
 - `PoParser` and `PoWriter` are designed for round-trip fidelity; `PoWriterTest` has a full round-trip test.
+
+## Tests
+
+Unit tests only (no instrumented tests yet). All tests are pure JVM — no Robolectric or Android dependencies.
+
+| Class | Coverage |
+|---|---|
+| `PoParserTest` | All parse paths: multiline, escape sequences, plurals, obsolete, msgctxt, fuzzy, CRLF, `extractPluralCount` |
+| `PoWriterTest` | Encoding, field ordering, round-trips for all entry types |
+| `PoEntryTest` | All three computed properties (`isHeader`, `isPlural`, `isFuzzy`) including edge cases |

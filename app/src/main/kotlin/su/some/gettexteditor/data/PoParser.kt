@@ -5,6 +5,7 @@ object PoParser {
     private enum class ParseField { NONE, MSGCTXT, MSGID, MSGID_PLURAL, MSGSTR, MSGSTR_N }
 
     private val MSGSTR_N_RE = Regex("""^msgstr\[(\d+)] (.*)""")
+    private val PLURAL_COUNT_RE = Regex("""nplurals\s*=\s*(\d+)""")
 
     fun parse(text: String): List<PoEntry> {
         val entries = mutableListOf<PoEntry>()
@@ -77,12 +78,6 @@ object PoParser {
                     currentField = ParseField.MSGID
                     msgidLines += line.removePrefix("msgid ")
                 }
-                MSGSTR_N_RE.matches(line) -> {
-                    val m = MSGSTR_N_RE.find(line)!!
-                    currentPluralIndex = m.groupValues[1].toInt()
-                    currentField = ParseField.MSGSTR_N
-                    msgstrPluralLines.getOrPut(currentPluralIndex) { mutableListOf() } += m.groupValues[2]
-                }
                 line.startsWith("msgstr ") -> {
                     currentField = ParseField.MSGSTR
                     msgstrLines += line.removePrefix("msgstr ")
@@ -95,7 +90,15 @@ object PoParser {
                     ParseField.MSGSTR_N     -> msgstrPluralLines.getOrPut(currentPluralIndex) { mutableListOf() } += line
                     ParseField.NONE         -> {}
                 }
-                // unknown keyword — ignore
+                else -> {
+                    val m = MSGSTR_N_RE.matchEntire(line)
+                    if (m != null) {
+                        currentPluralIndex = m.groupValues[1].toInt()
+                        currentField = ParseField.MSGSTR_N
+                        msgstrPluralLines.getOrPut(currentPluralIndex) { mutableListOf() } += m.groupValues[2]
+                    }
+                    // else: unknown keyword — silently ignore
+                }
             }
         }
 
@@ -129,6 +132,12 @@ object PoParser {
     internal fun decodeMultilineValue(lines: List<String>): String {
         if (lines.isEmpty()) return ""
         return lines.joinToString("") { decodeString(it) }
+    }
+
+    internal fun extractPluralCount(entries: List<PoEntry>): Int {
+        val headerMsgstr = entries.firstOrNull { it.isHeader }?.msgstr ?: return 2
+        val line = headerMsgstr.lines().firstOrNull { it.startsWith("Plural-Forms:") } ?: return 2
+        return PLURAL_COUNT_RE.find(line)?.groupValues?.get(1)?.toIntOrNull() ?: 2
     }
 
     internal fun decodeString(raw: String): String {
