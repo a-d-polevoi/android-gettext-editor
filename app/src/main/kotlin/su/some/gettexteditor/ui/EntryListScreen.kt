@@ -1,5 +1,6 @@
 package su.some.gettexteditor.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -37,6 +39,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,6 +66,7 @@ import su.some.gettexteditor.R
 import su.some.gettexteditor.data.PoEntry
 
 private enum class StatusFilter { ALL, UNTRANSLATED, FUZZY }
+private enum class DiscardTarget { OPEN_FILE, NAVIGATE_BACK }
 
 private fun PoEntry.isUntranslatedEntry(): Boolean =
     !isHeader && !isObsolete && when {
@@ -79,6 +83,7 @@ fun EntryListScreen(
     onClearFuzzy: (index: Int) -> Unit,
     onSave: () -> Unit,
     onOpenNewFile: () -> Unit,
+    onNavigateBack: () -> Unit,
     onClearError: () -> Unit,
     onClearSaveSuccess: () -> Unit
 ) {
@@ -91,6 +96,13 @@ fun EntryListScreen(
     var searchQuery by remember { mutableStateOf("") }
     var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
     var pendingScrollToIndex by remember { mutableStateOf<Int?>(null) }
+
+    var discardTarget by remember { mutableStateOf<DiscardTarget?>(null) }
+
+    BackHandler(enabled = editingIndex == null && discardTarget == null) {
+        if (uiState.isDirty) discardTarget = DiscardTarget.NAVIGATE_BACK
+        else onNavigateBack()
+    }
 
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -198,7 +210,10 @@ fun EntryListScreen(
                                 contentDescription = stringResource(R.string.save_file)
                             )
                         }
-                        IconButton(onClick = onOpenNewFile) {
+                        IconButton(onClick = {
+                            if (uiState.isDirty) discardTarget = DiscardTarget.OPEN_FILE
+                            else onOpenNewFile()
+                        }) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_folder_open),
                                 contentDescription = stringResource(R.string.open_another_file)
@@ -369,6 +384,32 @@ fun EntryListScreen(
                 }
             }
         }
+    }
+
+    if (discardTarget != null) {
+        AlertDialog(
+            onDismissRequest = { discardTarget = null },
+            title = { Text(stringResource(R.string.unsaved_changes_title)) },
+            text = { Text(stringResource(R.string.unsaved_changes_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    val target = discardTarget
+                    discardTarget = null
+                    when (target) {
+                        DiscardTarget.OPEN_FILE -> onOpenNewFile()
+                        DiscardTarget.NAVIGATE_BACK -> onNavigateBack()
+                        null -> {}
+                    }
+                }) {
+                    Text(stringResource(R.string.discard_changes))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { discardTarget = null }) {
+                    Text(stringResource(R.string.keep_editing))
+                }
+            }
+        )
     }
 
     editingIndex?.let { idx ->

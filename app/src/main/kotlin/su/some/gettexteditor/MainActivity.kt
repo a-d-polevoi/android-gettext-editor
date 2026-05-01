@@ -63,6 +63,7 @@ fun GettextEditorApp(
             onClearFuzzy = vm::clearFuzzy,
             onSave = vm::saveFile,
             onOpenNewFile = { openDocumentLauncher.launch(arrayOf("*/*")) },
+            onNavigateBack = vm::clearFile,
             onClearError = vm::clearError,
             onClearSaveSuccess = vm::clearSaveSuccess
         )

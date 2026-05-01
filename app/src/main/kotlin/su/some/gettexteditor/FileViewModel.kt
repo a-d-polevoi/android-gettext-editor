@@ -40,7 +40,7 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                 val text = withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver
                         .openInputStream(uri)
-                        ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                        ?.use { it.readBytes().toString(Charsets.UTF_8).trimStart('﻿') }
                         ?: error("Cannot open file")
                 }
                 // Persist URI permission so we can write back after process death
@@ -72,6 +72,7 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
     fun updateEntry(index: Int, newMsgstr: String) {
         _uiState.update { state ->
             val updated = state.entries.toMutableList()
+            if (index !in updated.indices) return@update state
             updated[index] = updated[index].copy(msgstr = newMsgstr)
             state.copy(entries = updated, isDirty = true)
         }
@@ -80,6 +81,7 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
     fun updateEntryPlurals(index: Int, newMsgstrPlurals: List<String>) {
         _uiState.update { state ->
             val updated = state.entries.toMutableList()
+            if (index !in updated.indices) return@update state
             updated[index] = updated[index].copy(msgstrPlurals = newMsgstrPlurals)
             state.copy(entries = updated, isDirty = true)
         }
@@ -88,6 +90,7 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
     fun clearFuzzy(index: Int) {
         _uiState.update { state ->
             val updated = state.entries.toMutableList()
+            if (index !in updated.indices) return@update state
             val entry = updated[index]
             val newComments = entry.comments.mapNotNull { line ->
                 if (line.startsWith("#,")) {
@@ -126,6 +129,8 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
     fun clearError() = _uiState.update { it.copy(errorMessage = null) }
 
     fun clearSaveSuccess() = _uiState.update { it.copy(saveSuccess = false) }
+
+    fun clearFile() = _uiState.update { EditorUiState() }
 
     private fun extractPluralCount(entries: List<PoEntry>): Int {
         val headerMsgstr = entries.firstOrNull { it.isHeader }?.msgstr ?: return 2
