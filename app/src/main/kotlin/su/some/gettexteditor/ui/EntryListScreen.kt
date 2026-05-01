@@ -1,5 +1,6 @@
 package su.some.gettexteditor.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,22 +9,29 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.paddingFromBaseline
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -35,18 +43,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import su.some.gettexteditor.EditorUiState
 import su.some.gettexteditor.R
 import su.some.gettexteditor.data.PoEntry
+
+private enum class StatusFilter { ALL, UNTRANSLATED, FUZZY }
+
+private fun PoEntry.isUntranslatedEntry(): Boolean =
+    !isHeader && !isObsolete && when {
+        isPlural -> msgstrPlurals.isEmpty() || msgstrPlurals.all { it.isEmpty() }
+        else     -> msgstr.isEmpty()
+    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,8 +82,56 @@ fun EntryListScreen(
     onClearError: () -> Unit,
     onClearSaveSuccess: () -> Unit
 ) {
+    val context = LocalContext.current
+    val focusManager = LocalFocusManager.current
     val snackbarHostState = remember { SnackbarHostState() }
     var editingIndex by remember { mutableStateOf<Int?>(null) }
+
+    var searchExpanded by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
+    var pendingScrollToIndex by remember { mutableStateOf<Int?>(null) }
+
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
+
+    val filteredIndices = remember(searchQuery, statusFilter, uiState.entries) {
+        val q = searchQuery.trim().lowercase()
+        uiState.entries.mapIndexedNotNull { idx, e ->
+            val matchesSearch = q.isEmpty() ||
+                e.msgid.lowercase().contains(q) ||
+                e.msgstr.lowercase().contains(q) ||
+                e.msgstrPlurals.any { it.lowercase().contains(q) }
+            val matchesStatus = when (statusFilter) {
+                StatusFilter.ALL          -> true
+                StatusFilter.UNTRANSLATED -> e.isUntranslatedEntry() && !e.isFuzzy
+                StatusFilter.FUZZY        -> e.isFuzzy
+            }
+            if (matchesSearch && matchesStatus) idx else null
+        }
+    }
+
+    fun goToNextUntranslated(startAfter: Int? = null) {
+        val total = uiState.entries.size
+        if (total == 0) return
+        val start = if (startAfter != null) startAfter + 1 else 0
+        val next = (start until start + total)
+            .map { it % total }
+            .firstOrNull { idx ->
+                val e = uiState.entries[idx]
+                !e.isHeader && !e.isObsolete && (e.isUntranslatedEntry() || e.isFuzzy)
+            } ?: return
+
+        val posInFiltered = filteredIndices.indexOf(next)
+        if (posInFiltered >= 0) {
+            coroutineScope.launch { listState.animateScrollToItem(posInFiltered + 1) }
+            editingIndex = next
+        } else {
+            statusFilter = StatusFilter.ALL
+            searchQuery = ""
+            pendingScrollToIndex = next
+        }
+    }
 
     LaunchedEffect(uiState.errorMessage) {
         uiState.errorMessage?.let {
@@ -72,38 +142,121 @@ fun EntryListScreen(
 
     LaunchedEffect(uiState.saveSuccess) {
         if (uiState.saveSuccess) {
-            snackbarHostState.showSnackbar("File saved")
+            snackbarHostState.showSnackbar(context.getString(R.string.file_saved))
             onClearSaveSuccess()
         }
     }
 
+    LaunchedEffect(uiState.fileUri) {
+        searchQuery = ""
+        statusFilter = StatusFilter.ALL
+    }
+
+    LaunchedEffect(pendingScrollToIndex, filteredIndices) {
+        val target = pendingScrollToIndex ?: return@LaunchedEffect
+        val pos = filteredIndices.indexOf(target)
+        if (pos >= 0) {
+            listState.animateScrollToItem(pos + 1)
+            editingIndex = target
+            pendingScrollToIndex = null
+        }
+    }
+
+    val hasNextUntranslated = remember(uiState.entries) {
+        uiState.entries.any { !it.isHeader && !it.isObsolete && (it.isUntranslatedEntry() || it.isFuzzy) }
+    }
+
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = uiState.fileName,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                },
-                actions = {
-                    IconButton(onClick = onSave, enabled = uiState.isDirty && !uiState.isLoading) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_save),
-                            contentDescription = stringResource(R.string.save_file)
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = uiState.fileName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    },
+                    actions = {
+                        IconButton(onClick = {
+                            searchExpanded = !searchExpanded
+                            if (!searchExpanded) {
+                                searchQuery = ""
+                                focusManager.clearFocus()
+                            }
+                        }) {
+                            Icon(
+                                imageVector = if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
+                                contentDescription = stringResource(
+                                    if (searchExpanded) R.string.search_close else R.string.search_open
+                                )
+                            )
+                        }
+                        IconButton(onClick = onSave, enabled = uiState.isDirty && !uiState.isLoading) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_save),
+                                contentDescription = stringResource(R.string.save_file)
+                            )
+                        }
+                        IconButton(onClick = onOpenNewFile) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_folder_open),
+                                contentDescription = stringResource(R.string.open_another_file)
+                            )
+                        }
                     }
-                    IconButton(onClick = onOpenNewFile) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_folder_open),
-                            contentDescription = stringResource(R.string.open_another_file)
+                )
+                AnimatedVisibility(visible = searchExpanded) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp),
+                        placeholder = { Text(stringResource(R.string.search_placeholder)) },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = null)
+                                }
+                            }
+                        }
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatusFilter.entries.forEach { filter ->
+                        FilterChip(
+                            selected = statusFilter == filter,
+                            onClick = { statusFilter = filter },
+                            label = {
+                                Text(stringResource(when (filter) {
+                                    StatusFilter.ALL          -> R.string.filter_all
+                                    StatusFilter.UNTRANSLATED -> R.string.filter_untranslated
+                                    StatusFilter.FUZZY        -> R.string.filter_fuzzy
+                                }))
+                            }
                         )
                     }
                 }
-            )
+            }
         },
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        floatingActionButton = {
+            if (hasNextUntranslated && !uiState.isLoading) {
+                ExtendedFloatingActionButton(
+                    onClick = { goToNextUntranslated(startAfter = editingIndex) },
+                    icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
+                    text = { Text(stringResource(R.string.next_untranslated)) }
+                )
+            }
+        }
     ) { paddingValues ->
         if (uiState.isLoading) {
             Box(
@@ -115,17 +268,36 @@ fun EntryListScreen(
                 CircularProgressIndicator()
             }
         } else {
-            LazyColumn(contentPadding = paddingValues) {
-                item {
-                    TranslationProgressHeader(entries = uiState.entries)
-                    HorizontalDivider()
-                }
-                itemsIndexed(uiState.entries) { index, entry ->
-                    val isUntranslated = !entry.isHeader && !entry.isObsolete && when {
-                        entry.isPlural -> entry.msgstrPlurals.isEmpty() ||
-                            entry.msgstrPlurals.all { it.isEmpty() }
-                        else -> entry.msgstr.isEmpty()
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+            ) {
+                TranslationProgressHeader(entries = uiState.entries)
+                HorizontalDivider()
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
+                if (filteredIndices.isEmpty() && uiState.entries.isNotEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.no_entries_match),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
+                }
+                items(
+                    count = filteredIndices.size,
+                    key = { pos -> filteredIndices[pos] }
+                ) { pos ->
+                    val index = filteredIndices[pos]
+                    val entry = uiState.entries[index]
+                    val isUntranslated = entry.isUntranslatedEntry()
                     val translationPreview = when {
                         entry.isPlural -> entry.msgstrPlurals.firstOrNull { it.isNotEmpty() }
                         else -> entry.msgstr.ifEmpty { null }
@@ -194,6 +366,7 @@ fun EntryListScreen(
                     )
                     HorizontalDivider()
                 }
+                }
             }
         }
     }
@@ -205,12 +378,16 @@ fun EntryListScreen(
                 entry = entry,
                 pluralCount = uiState.pluralCount,
                 onConfirmSingular = { newMsgstr ->
+                    val saved = idx
                     onUpdateEntry(idx, newMsgstr)
                     editingIndex = null
+                    goToNextUntranslated(startAfter = saved)
                 },
                 onConfirmPlural = { newPlurals ->
+                    val saved = idx
                     onUpdateEntryPlurals(idx, newPlurals)
                     editingIndex = null
+                    goToNextUntranslated(startAfter = saved)
                 },
                 onClearFuzzy = { onClearFuzzy(idx) },
                 onDismiss = { editingIndex = null }

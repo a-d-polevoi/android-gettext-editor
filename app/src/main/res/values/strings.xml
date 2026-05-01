@@ -23,4 +23,12 @@
     <string name="badge_fuzzy">fuzzy</string>
     <string name="badge_plural">plural</string>
     <string name="badge_obsolete">obsolete</string>
+    <string name="search_open">Search</string>
+    <string name="search_close">Close search</string>
+    <string name="search_placeholder">Search by source or translation…</string>
+    <string name="filter_all">All</string>
+    <string name="filter_untranslated">Untranslated</string>
+    <string name="filter_fuzzy">Fuzzy</string>
+    <string name="next_untranslated">Next untranslated</string>
+    <string name="no_entries_match">No entries match the current filter</string>
 </resources>
