@@ -257,10 +257,11 @@ fun EntryListScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
             if (hasNextUnfinished && !uiState.isLoading) {
+                val nextLabel = stringResource(R.string.next_unfinished)
                 ExtendedFloatingActionButton(
                     onClick = { goToNextUnfinished() },
-                    icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
-                    text = { Text(stringResource(R.string.next_unfinished)) }
+                    icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = nextLabel) },
+                    text = { Text(nextLabel) }
                 )
             }
         }

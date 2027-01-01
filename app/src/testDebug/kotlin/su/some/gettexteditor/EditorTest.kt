@@ -162,4 +162,79 @@ class EditorTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Edit Translation").assertDoesNotExist()
     }
+
+    @Test
+    @Config(qualifiers = "ru-rRU-w320dp-h640dp-xhdpi")
+    fun russianReviewAndSaveOnSmallScreen() {
+        compose.onNodeWithText("Открыть файл").assertIsDisplayed()
+        load("""
+            #, fuzzy
+            msgctxt "menu"
+            msgid "File"
+            msgstr "Файл"
+        """.trimIndent().toByteArray())
+        compose.onNodeWithText("Контекст — menu").assertIsDisplayed()
+        compose.onNodeWithText("Переведено 0 из 1  ·  1 строка на проверку").assertIsDisplayed()
+        compose.onNodeWithContentDescription("К следующей правке").performClick()
+        compose.onNodeWithText("Проверено").performScrollTo().performClick()
+        compose.onNodeWithText("Применить").performClick()
+        compose.onNodeWithText("Переведено 1 из 1").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Сохранить").performClick()
+        awaitFileOperation()
+        assertEquals("msgctxt \"menu\"\nmsgid \"File\"\nmsgstr \"Файл\"\n", output.toString("UTF-8"))
+    }
+
+    @Test
+    @Config(qualifiers = "ru-rRU")
+    fun russianProgressUsesCorrectWordForms() {
+        val resources = compose.activity.resources
+        for ((count, noun) in mapOf(1 to "строка", 2 to "строки", 5 to "строк", 11 to "строк", 21 to "строка")) {
+            assertEquals(
+                "$count $noun на проверку",
+                resources.getQuantityString(R.plurals.progress_fuzzy, count, count)
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ru-rRU")
+    fun russianDialogEditsThirdFormFromCatalogHeader() {
+        load("""
+            msgid ""
+            msgstr "Plural-Forms: nplurals=3;\n"
+
+            msgid "%d book"
+            msgid_plural "%d books"
+            msgstr[0] "%d книга"
+            msgstr[1] "%d книги"
+        """.trimIndent().toByteArray())
+        compose.onNodeWithText("(заголовок)").assertIsDisplayed()
+        compose.onNodeWithText("Без перевода").performClick()
+        compose.onNodeWithText("%d book").performClick()
+        compose.onNodeWithText("Правка перевода").assertIsDisplayed()
+        compose.onAllNodes(hasSetTextAction())[2].performScrollTo().performTextInput("%d книг")
+        compose.onNodeWithText("Применить").performClick()
+        assertEquals(listOf("%d книга", "%d книги", "%d книг"), vm.uiState.value.entries.last().msgstrPlurals)
+        compose.onNodeWithText("Переведено 1 из 1").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ru-rRU")
+    fun russianErrorsIncludeLineNumberAndEncodingAdvice() {
+        load("# comment\nnot a catalog".toByteArray())
+        compose.onNodeWithText("Строка 2 — Неверный или неподдерживаемый синтаксис PO.").assertIsDisplayed()
+        load(byteArrayOf(0xff.toByte()))
+        compose.onNodeWithText("Преобразуйте файл в UTF-8", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "ru-rRU")
+    fun invalidHeaderKeepsDraftAndShowsRussianError() {
+        load("msgid \"\"\nmsgstr \"Language: ru\"".toByteArray())
+        compose.onNodeWithText("(заголовок)").performClick()
+        compose.onNode(hasSetTextAction()).performTextReplacement("Plural-Forms: nplurals=0;")
+        compose.onNodeWithText("Применить").performClick()
+        compose.onNodeWithText("Число форм множественного числа должно быть от 1 до 32.").assertExists()
+        assertEquals("Language: ru", vm.uiState.value.entries.single().msgstr)
+    }
 }
