@@ -6,9 +6,9 @@ The editor runs offline and requests no Internet permission.
 ## Editing a catalog
 
 1. Tap **Open File** and select a document. You can also use **Open with** in a file manager that provides a compatible content URI.
-2. Search by source, plural source, context or translation. **Next untranslated** includes incomplete plural forms and messages marked for review.
+2. Search by source, plural source, context or translation. **Next unfinished** includes incomplete plural forms and messages marked for review.
 3. Edit a message. **Mark reviewed** removes the fuzzy flag when you confirm. **Cancel** discards the draft, including the flag change.
-4. Tap **Save** in the dialog to apply the edit in memory. Use the **Save** icon in the toolbar to write changes to the original document.
+4. Tap **Apply** in the dialog to apply the edit in memory. Use the **Save** icon in the toolbar to write changes to the original document.
 
 The file provider must allow writing. Keep a backup of important files. A write interrupted by the provider may leave a partial file. Drafts survive screen rotation but can be lost when Android terminates the process.
 
@@ -33,7 +33,7 @@ Use JDK 21, Android SDK Platform 35 and Build Tools 34.0.0. Set `ANDROID_HOME` t
 
 Debug tests include Robolectric UI checks on API 35. Gradle downloads the test runtime on the first run. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Without signing credentials, the release build produces `app/build/outputs/apk/release/app-release-unsigned.apk`.
 
-See [F-Droid submission notes](F-DROID.md) for the source build and release checks.
+See [Contributing](CONTRIBUTING.md) for developer notes and [F-Droid submission notes](docs/fdroid/) for the source build and release checks.
 
 ## License
 
