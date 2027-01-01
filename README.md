@@ -1,47 +1,40 @@
 # Gettext Editor
 
-An Android app for editing `.po` and `.pot` gettext translation files on-device.
+Edit UTF-8 gettext catalogs (`.po`) and templates (`.pot`) on Android 8.0 or later.
+The editor runs offline and requests no Internet permission.
 
-[<img src="https://f-droid.org/badge/get-it-on.png" alt="Get it on F-Droid" height="80">](https://f-droid.org/packages/su.some.gettexteditor)
-&nbsp;
-[<img src="https://img.shields.io/github/v/release/a-d-polevoi/android-gettext-editor" alt="GitHub release">](https://github.com/a-d-polevoi/android-gettext-editor/releases/latest)
+## Editing a catalog
 
-## Features
+1. Tap **Open File** and select a document. You can also use **Open with** in a file manager that provides a compatible content URI.
+2. Search by source, plural source, context or translation. **Next untranslated** includes incomplete plural forms and messages marked for review.
+3. Edit a message. **Mark reviewed** removes the fuzzy flag when you confirm. **Cancel** discards the draft, including the flag change.
+4. Tap **Save** in the dialog to apply the edit in memory. Use the **Save** icon in the toolbar to write changes to the original document.
 
-- Open `.po` / `.pot` files from any file manager or app that can share files
-- Browse all translation entries in a scrollable list
-- Untranslated entries (empty `msgstr`) are highlighted so you can find gaps quickly
-- Edit translations with a full-screen text field; source string is always visible for reference
-- Save changes back to the original file
-- Preserves all comments, metadata, and formatting — round-trip safe
-- No internet access required; no tracking or analytics
+The file provider must allow writing. Keep a backup of important files. A write interrupted by the provider may leave a partial file. Drafts survive screen rotation but can be lost when Android terminates the process.
 
-## Supported format
+## Supported files
 
-- Standard gettext `.po` and `.pot` files
-- Multiline strings and escape sequences
-- Header entries
-- Obsolete entries (`#~` prefix) are preserved as-is
-- Not supported: plural forms (`msgid_plural`), message context (`msgctxt`)
+The editor supports multiline strings, common escaped characters, message context, indexed plural translations, headers, comments and obsolete messages. Obsolete messages are read-only. Saving normalizes line wrapping, spacing and line endings, and removes the UTF-8 BOM.
 
-## Requirements
+Convert legacy encodings to UTF-8 and update the charset in the header before opening. The editor rejects unsupported syntax and limits catalogs to 8 MiB, 50,000 entries, 32 plural forms per message and 10,000 comment lines per entry.
 
-- Android 8.0 (API 26) or later
+## Privacy
 
-## Build from source
+The app processes documents on the device. It uses Android's document picker and accesses the document you select. It has no ads, analytics or tracking. A cloud storage provider you choose may sync the file under its own policy.
 
-```bash
-git clone https://github.com/a-d-polevoi/android-gettext-editor.git
-cd android-gettext-editor
-./gradlew assembleDebug
-# APK output: app/build/outputs/apk/debug/app-debug.apk
+## Build and test
+
+Use JDK 21, Android SDK Platform 35 and Build Tools 34.0.0. Set `ANDROID_HOME` to the SDK path.
+
+```sh
+./gradlew test lint assembleDebug
+./gradlew assembleRelease
 ```
 
-Run tests:
-```bash
-./gradlew test
-```
+Debug tests include Robolectric UI checks on API 35. Gradle downloads the test runtime on the first run. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Without signing credentials, the release build produces `app/build/outputs/apk/release/app-release-unsigned.apk`.
+
+See [F-Droid submission notes](F-DROID.md) for the source build and release checks.
 
 ## License
 
-Apache License 2.0 — see [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE)

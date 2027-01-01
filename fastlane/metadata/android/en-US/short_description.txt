@@ -1,1 +1,1 @@
-Edit .po and .pot gettext translation files on your Android device
+Edit gettext PO translations and POT templates offline

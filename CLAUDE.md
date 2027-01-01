@@ -20,7 +20,7 @@ Android app for editing `.po` / `.pot` gettext translation files on-device. Buil
 ./gradlew lint                 # run lint checks
 
 # Run a single test class
-./gradlew test --tests "su.some.gettexteditor.PoParserTest"
+./gradlew testDebugUnitTest --tests "su.some.gettexteditor.PoParserTest"
 ```
 
 ## Architecture
@@ -31,16 +31,16 @@ Android app for editing `.po` / `.pot` gettext translation files on-device. Buil
 
 | Class | Role |
 |---|---|
-| `FileViewModel` | Single AndroidViewModel holding `EditorUiState` (StateFlow). Owns `loadFile()`, `updateEntry()`, `updateEntryPlurals()`, `clearFuzzy()`, `saveFile()`. |
+| `FileViewModel` | Single AndroidViewModel holding `EditorUiState` (StateFlow). Owns file operations and an in-memory draft with begin, change, confirm and cancel actions. |
 | `PoParser` (singleton object) | Parses `.po` text into `List<PoEntry>`. Also owns `extractPluralCount(entries)` — placed here because it is a pure function over `List<PoEntry>` and needs to be testable without Android infrastructure. |
-| `PoWriter` (singleton object) | Serializes `List<PoEntry>` back to `.po` text. Splits long strings across multiple quoted lines. |
+| `PoWriter` (singleton object) | Serializes `List<PoEntry>` back to `.po` text. Splits multiline strings across multiple quoted lines. |
 | `PoEntry` | Data class with all gettext fields. Computed properties: `isHeader` (msgid empty and not obsolete), `isPlural` (msgidPlural != null), `isFuzzy` (has `#, fuzzy` flag — uses exact token split, not substring match). |
 | `MainActivity` | Handles `ACTION_VIEW` intent for external `.po` file opens, and document picker result via `ActivityResultContracts.OpenDocument`. |
 
 ### UI Screens
 
 - **`FilePickerScreen`** — entry point, single "Open File" button
-- **`EntryListScreen`** — `LazyColumn` of entries with search, status filter chips (All / Untranslated / Fuzzy), a progress header, and an Extended FAB for "Next Untranslated". Most local UI state lives here: `editingIndex`, `searchQuery`, `statusFilter`, `discardTarget`, `pendingScrollToIndex`.
+- **`EntryListScreen`** — `LazyColumn` of entries with search, status filter chips (All / Untranslated / Fuzzy), a progress header, and an Extended FAB for "Next Untranslated". Most local UI state lives here: `searchQuery`, `statusFilter`, `discardTarget`, `pendingScrollToIndex`.
 - **`EntryEditDialog`** — `AlertDialog` showing selectable source text, optional `msgctxt`, fuzzy warning with "Mark reviewed" button, and one or more `OutlinedTextField`s for translation (one per plural form). Confirming auto-advances to the next untranslated entry.
 
 ### State split
@@ -50,6 +50,7 @@ Android app for editing `.po` / `.pot` gettext translation files on-device. Buil
 `EditorUiState`:
 ```kotlin
 data class EditorUiState(
+    val draft: EditDraft? = null,
     val fileUri: Uri? = null,
     val fileName: String = "",
     val entries: List<PoEntry> = emptyList(),
@@ -63,23 +64,25 @@ data class EditorUiState(
 
 ### Non-obvious behaviors
 
-- **File save uses `"wt"` mode** (write + truncate) on the `ContentResolver` `OutputStream`. This is critical to avoid stale bytes when the new content is shorter than the old. The matching persistent URI permission is taken during `loadFile()`.
-- **BOM stripping:** `loadFile()` calls `removePrefix("﻿")` on the raw UTF-8 string before parsing.
+- `CatalogIO` checks the input size and UTF-8 encoding, then `PoParser` strips an initial BOM. The writer encodes the whole document before opening the output stream with `"wt"` to truncate stale bytes.
+- The active draft survives activity recreation in the ViewModel. Confirm applies the text and any fuzzy flag change together. Cancel discards both.
 - **Pending scroll:** When "Next Untranslated" lands on an entry that is filtered out, `EntryListScreen` clears the search/filter and stores the target index in `pendingScrollToIndex`. A `LaunchedEffect` on `(pendingScrollToIndex, filteredIndices)` fires once the filter resets and the item becomes visible, then scrolls and opens the dialog.
 - **`filteredIndices`** is a `remember`-computed `List<Int>` mapping visible list positions to `uiState.entries` indices. All scrolling uses these positions directly (0-based, no header item offset).
 
 ## PO Format Notes
 
-- `PoParser` and `PoWriter` support the full gettext standard: `msgctxt`, `msgid_plural`, `msgstr[N]` plural forms, obsolete entries (`#~`), and fuzzy flags (`#, fuzzy`).
+- `PoParser` and `PoWriter` support these gettext features: `msgctxt`, `msgid_plural`, `msgstr[N]` plural forms, obsolete entries (`#~`), and fuzzy flags (`#, fuzzy`).
 - Obsolete entries are parsed into real `PoEntry` fields (`isObsolete = true`), not treated as opaque comment lines. They are read-only in the UI.
 - `PoParser` and `PoWriter` are designed for round-trip fidelity; `PoWriterTest` has a full round-trip test.
 
 ## Tests
 
-Unit tests only (no instrumented tests yet). All tests are pure JVM — no Robolectric or Android dependencies.
+JVM tests run in debug and release. Debug adds Compose UI regression tests with Robolectric on API 35.
 
 | Class | Coverage |
 |---|---|
 | `PoParserTest` | All parse paths: multiline, escape sequences, plurals, obsolete, msgctxt, fuzzy, CRLF, `extractPluralCount` |
 | `PoWriterTest` | Encoding, field ordering, round-trips for all entry types |
-| `PoEntryTest` | All three computed properties (`isHeader`, `isPlural`, `isFuzzy`) including edge cases |
+| `PoEntryTest` | Flags, plurals, completion status and navigation |
+| `CatalogRegressionTest`, `CatalogIOTest` | Input validation, limits, encoding and preservation of records |
+| `EditorTest` | Drafts, recreation, navigation, file errors and writes |
