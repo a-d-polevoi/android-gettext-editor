@@ -56,6 +56,10 @@ android {
         }
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     buildFeatures {
         compose = true
     }
@@ -64,6 +68,19 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+}
+
+// Resolve the API 35 test runtime through Gradle so cached tests work offline.
+val robolectricSdk by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+tasks.withType<Test>().configureEach {
+    if (name == "testDebugUnitTest") {
+        inputs.files(robolectricSdk)
+        doFirst { systemProperty("robolectric.dependency.dir", robolectricSdk.singleFile.parent) }
     }
 }
 
@@ -83,6 +100,10 @@ dependencies {
     debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
+    add("testDebugImplementation", libs.robolectric.core)
+    add("testDebugImplementation", platform(libs.compose.bom))
+    add("testDebugImplementation", libs.compose.ui.test.junit4)
+    robolectricSdk(libs.robolectric.sdk)
 
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
