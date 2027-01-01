@@ -1,0 +1,38 @@
+package su.some.gettexteditor
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Test
+import su.some.gettexteditor.data.CatalogIO
+import su.some.gettexteditor.data.PoEntry
+
+class CatalogIOTest {
+    @Test
+    fun rejectsInvalidTextAndNonCatalogInput() {
+        for (text in listOf("", "# comments", "msgid \"a\"\nmsgstr \"a\u0000b\"")) {
+            assertThrows(IllegalArgumentException::class.java) { CatalogIO.read(text.byteInputStream()) }
+        }
+    }
+
+    @Test
+    fun rejectsOversizeStream() {
+        val bytes = ByteArray(8 * 1024 * 1024 + 1)
+        val error = assertThrows(IllegalArgumentException::class.java) { CatalogIO.read(bytes.inputStream()) }
+        assertEquals("File exceeds 8 MiB", error.message)
+    }
+
+    @Test
+    fun refusesLegacyCharsetEvenIfAllCurrentMessagesAreAscii() {
+        val header = "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=ISO-8859-1\""
+        assertThrows(IllegalArgumentException::class.java) { CatalogIO.read(header.byteInputStream()) }
+    }
+
+    @Test
+    fun templateHeaderAndUnicodeSurviveRoundTrip() {
+        val entries = listOf(
+            PoEntry(msgstr = "Content-Type: text/plain; charset=CHARSET\n"),
+            PoEntry(msgid = "Hello!", msgstr = "Привет!")
+        )
+        assertEquals(entries, CatalogIO.read(CatalogIO.encode(entries).inputStream()))
+    }
+}

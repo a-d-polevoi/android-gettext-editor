@@ -10,6 +10,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import su.some.gettexteditor.ui.EntryListScreen
@@ -39,8 +42,10 @@ fun GettextEditorApp(
     val uiState by vm.uiState.collectAsStateWithLifecycle()
 
     // Open file passed via ACTION_VIEW intent on first composition
+    var handled by rememberSaveable(initialUri) { mutableStateOf(false) }
     LaunchedEffect(initialUri) {
-        if (initialUri != null && uiState.fileUri == null) {
+        if (!handled && initialUri != null && uiState.fileUri == null) {
+            handled = true
             vm.loadFile(android.net.Uri.parse(initialUri))
         }
     }
@@ -53,6 +58,7 @@ fun GettextEditorApp(
 
     if (uiState.fileUri == null && !uiState.isLoading) {
         FilePickerScreen(
+            error = uiState.errorMessage,
             onPickFile = { openDocumentLauncher.launch(arrayOf("*/*")) }
         )
     } else {

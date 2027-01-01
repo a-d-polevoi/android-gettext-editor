@@ -1,10 +1,11 @@
 package su.some.gettexteditor
 
 import android.app.Application
-import android.content.Intent
+import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -12,9 +13,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import su.some.gettexteditor.data.CatalogIO
 import su.some.gettexteditor.data.PoEntry
 import su.some.gettexteditor.data.PoParser
-import su.some.gettexteditor.data.PoWriter
 
 data class EditorUiState(
     val fileUri: Uri? = null,
@@ -37,25 +38,16 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                val text = withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver
-                        .openInputStream(uri)
-                        ?.use { it.readBytes().toString(Charsets.UTF_8).removePrefix("﻿") }
-                        ?: error("Cannot open file")
+                require(uri.scheme == ContentResolver.SCHEME_CONTENT) { "Select a document from a file provider" }
+                val entries = withContext(Dispatchers.IO) {
+                    getApplication<Application>().contentResolver.openInputStream(uri)
+                        ?.use(CatalogIO::read) ?: error("Cannot open file")
                 }
-                // Persist URI permission so we can write back after process death
-                runCatching {
-                    getApplication<Application>().contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-                    )
-                }
-                val entries = withContext(Dispatchers.Default) { PoParser.parse(text) }
                 // Content URIs have lastPathSegment like "primary:Downloads/file.po"; take the part after the last '/'
                 val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
                 val pluralCount = PoParser.extractPluralCount(entries)
                 _uiState.update {
-                    it.copy(
+                    EditorUiState(
                         fileUri = uri,
                         fileName = fileName,
                         entries = entries,
@@ -64,8 +56,13 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                         pluralCount = pluralCount
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "Unknown error") }
+                val message = getApplication<Application>().getString(
+                    R.string.error_loading, e.message ?: "Unknown error"
+                )
+                _uiState.update { it.copy(isLoading = false, errorMessage = message) }
             }
         }
     }
@@ -112,17 +109,22 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                val text = withContext(Dispatchers.Default) { PoWriter.write(state.entries) }
+                val bytes = withContext(Dispatchers.Default) { CatalogIO.encode(state.entries) }
                 withContext(Dispatchers.IO) {
                     // "wt" = write + truncate; critical to avoid stale bytes at end of file
                     getApplication<Application>().contentResolver
                         .openOutputStream(uri, "wt")
-                        ?.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                        ?.use { it.write(bytes) }
                         ?: error("Cannot open file for writing")
                 }
                 _uiState.update { it.copy(isLoading = false, isDirty = false, saveSuccess = true) }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, errorMessage = e.message ?: "Unknown error") }
+                val message = getApplication<Application>().getString(
+                    R.string.error_saving, e.message ?: "Unknown error"
+                )
+                _uiState.update { it.copy(isLoading = false, errorMessage = message) }
             }
         }
     }
