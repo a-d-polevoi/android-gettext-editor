@@ -1,1 +1,0 @@
--keep class su.some.gettexteditor.data.** { *; }

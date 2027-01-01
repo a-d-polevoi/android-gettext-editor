@@ -14,10 +14,6 @@ android {
         targetSdk = 35
         versionCode = 402
         versionName = "0.4.2"
-
-        vectorDrawables {
-            useSupportLibrary = true
-        }
     }
 
     // Keep encrypted Play dependency metadata out of the F-Droid build.
@@ -32,10 +28,7 @@ android {
             vcsInfo.include = false
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
 
@@ -80,22 +73,17 @@ tasks.withType<Test>().configureEach {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.graphics)
-    implementation(libs.compose.ui.tooling.preview)
     implementation(libs.compose.material3)
-
-    debugImplementation(libs.compose.ui.tooling)
-    debugImplementation(libs.compose.ui.test.manifest)
 
     testImplementation(libs.junit)
     add("testDebugImplementation", libs.robolectric.core)
-    add("testDebugImplementation", platform(libs.compose.bom))
     add("testDebugImplementation", libs.compose.ui.test.junit4)
     robolectricSdk(libs.robolectric.sdk)
 }
