@@ -13,7 +13,7 @@ import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], qualifiers = "en-rUS")
 class EditorTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
 
@@ -54,7 +54,7 @@ class EditorTest {
         load("msgid \"Test\"\nmsgstr \"\"".toByteArray())
         compose.onNodeWithText("Test").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("Hallo")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Apply").performClick()
         compose.runOnIdle { assertEquals("Hallo", vm.uiState.value.entries.single().msgstr) }
         compose.onNodeWithText("Edit Translation").assertDoesNotExist()
     }
@@ -109,7 +109,7 @@ class EditorTest {
         compose.onNodeWithText("Test").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("Привет")
         compose.onNodeWithText("Mark reviewed").performClick()
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Apply").performClick()
         val entry = vm.uiState.value.entries.single()
         assertEquals("Привет", entry.msgstr)
         assertEquals(listOf("#, c-format"), entry.comments)
@@ -121,7 +121,7 @@ class EditorTest {
         compose.onAllNodes(hasSetTextAction())[1].performTextInput("many")
         compose.activityRule.scenario.recreate()
         compose.onNodeWithText("many").assertExists()
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Apply").performClick()
         assertEquals(listOf("one", "many"), vm.uiState.value.entries.single().msgstrPlurals)
         compose.onNodeWithText("1 / 1 translated").assertExists()
     }
@@ -136,7 +136,7 @@ class EditorTest {
         }
         compose.onNodeWithText("Test").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("New")
-        compose.onNodeWithText("Save").performClick()
+        compose.onNodeWithText("Apply").performClick()
         compose.onNodeWithContentDescription("Save").performClick()
         awaitFileOperation()
         assertTrue(vm.uiState.value.isDirty)

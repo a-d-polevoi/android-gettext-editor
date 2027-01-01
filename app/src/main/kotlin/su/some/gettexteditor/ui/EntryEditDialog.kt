@@ -104,6 +104,7 @@ fun EntryEditDialog(
                     ) {
                         Text(
                             text = stringResource(R.string.fuzzy_warning),
+                            modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
@@ -181,7 +182,7 @@ fun EntryEditDialog(
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text(stringResource(R.string.save_file))
+                Text(stringResource(R.string.apply_edit))
             }
         },
         dismissButton = {

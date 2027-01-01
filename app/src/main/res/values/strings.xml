@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Gettext Editor</string>
+    <string name="app_name" translatable="false">Gettext Editor</string>
+    <string name="apply_edit">Apply</string>
+    <string name="clear_search">Clear search</string>
+    <string name="catalog_header">(header)</string>
+    <string name="badge_context">Context — %1$s</string>
     <string name="open_file">Open File</string>
     <string name="save_file">Save</string>
     <string name="open_another_file">Open another file</string>
@@ -45,11 +49,11 @@
     <string name="badge_obsolete">obsolete</string>
     <string name="search_open">Search</string>
     <string name="search_close">Close search</string>
-    <string name="search_placeholder">Search by source or translation…</string>
+    <string name="search_placeholder">Search source, translation or context…</string>
     <string name="filter_all">All</string>
     <string name="filter_untranslated">Untranslated</string>
     <string name="filter_fuzzy">Fuzzy</string>
-    <string name="next_untranslated">Next untranslated</string>
+    <string name="next_unfinished">Next unfinished</string>
     <string name="no_entries_match">No entries match the current filter</string>
     <string name="unsaved_changes_title">Unsaved changes</string>
     <string name="unsaved_changes_message">You have unsaved changes. Discard them?</string>

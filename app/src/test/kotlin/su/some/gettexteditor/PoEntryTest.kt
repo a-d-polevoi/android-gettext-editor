@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import su.some.gettexteditor.data.PoEntry
-import su.some.gettexteditor.data.nextUntranslated
+import su.some.gettexteditor.data.nextUnfinished
 
 class PoEntryTest {
 
@@ -82,8 +82,8 @@ class PoEntryTest {
     @Test
     fun nextWrapsWithoutReopeningTheJustConfirmedEntry() {
         val entries = listOf(PoEntry(), PoEntry(msgid = "x"), PoEntry(msgid = "old", isObsolete = true))
-        assertEquals(1, entries.nextUntranslated(2))
-        assertNull(entries.nextUntranslated(2, after = 1))
-        assertEquals(1, (entries + PoEntry(msgid = "y")).nextUntranslated(2, after = 3))
+        assertEquals(1, entries.nextUnfinished(2))
+        assertNull(entries.nextUnfinished(2, after = 1))
+        assertEquals(1, (entries + PoEntry(msgid = "y")).nextUnfinished(2, after = 3))
     }
 }

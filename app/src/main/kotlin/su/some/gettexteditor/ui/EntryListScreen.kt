@@ -3,7 +3,10 @@ package su.some.gettexteditor.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -64,7 +68,7 @@ import androidx.compose.ui.window.DialogProperties
 import su.some.gettexteditor.EditorUiState
 import su.some.gettexteditor.R
 import su.some.gettexteditor.data.PoEntry
-import su.some.gettexteditor.data.nextUntranslated
+import su.some.gettexteditor.data.nextUnfinished
 
 private enum class StatusFilter { ALL, UNTRANSLATED, FUZZY }
 private enum class DiscardTarget { OPEN_FILE, NAVIGATE_BACK }
@@ -122,8 +126,8 @@ fun EntryListScreen(
         }
     }
 
-    fun goToNextUntranslated(startAfter: Int? = null) {
-        val next = uiState.entries.nextUntranslated(uiState.pluralCount, startAfter) ?: return
+    fun goToNextUnfinished(startAfter: Int? = null) {
+        val next = uiState.entries.nextUnfinished(uiState.pluralCount, startAfter) ?: return
         if (next !in filteredIndices) {
             statusFilter = StatusFilter.ALL
             searchQuery = ""
@@ -161,8 +165,8 @@ fun EntryListScreen(
         }
     }
 
-    val hasNextUntranslated = remember(uiState.entries, uiState.pluralCount) {
-        uiState.entries.nextUntranslated(uiState.pluralCount) != null
+    val hasNextUnfinished = remember(uiState.entries, uiState.pluralCount) {
+        uiState.entries.nextUnfinished(uiState.pluralCount) != null
     }
 
     Scaffold(
@@ -221,7 +225,7 @@ fun EntryListScreen(
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
                                 IconButton(onClick = { searchQuery = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = null)
+                                    Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear_search))
                                 }
                             }
                         }
@@ -230,6 +234,7 @@ fun EntryListScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -251,11 +256,11 @@ fun EntryListScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            if (hasNextUntranslated && !uiState.isLoading) {
+            if (hasNextUnfinished && !uiState.isLoading) {
                 ExtendedFloatingActionButton(
-                    onClick = { goToNextUntranslated() },
+                    onClick = { goToNextUnfinished() },
                     icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
-                    text = { Text(stringResource(R.string.next_untranslated)) }
+                    text = { Text(stringResource(R.string.next_unfinished)) }
                 )
             }
         }
@@ -280,7 +285,7 @@ fun EntryListScreen(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(bottom = if (hasNextUntranslated) 88.dp else 0.dp)
+                    contentPadding = PaddingValues(bottom = if (hasNextUnfinished) 88.dp else 0.dp)
                 ) {
                     if (filteredIndices.isEmpty() && uiState.entries.isNotEmpty()) {
                         item {
@@ -338,7 +343,7 @@ fun EntryListScreen(
                         ListItem(
                             headlineContent = {
                                 Text(
-                                    text = entry.msgid.ifEmpty { "(header)" },
+                                    text = if (entry.isHeader) stringResource(R.string.catalog_header) else entry.msgid,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -412,7 +417,7 @@ fun EntryListScreen(
             onChange = onChangeDraft,
             onConfirm = {
                 if (onConfirmEdit() && !draft.entry.isHeader) {
-                    goToNextUntranslated(startAfter = draft.index)
+                    goToNextUnfinished(startAfter = draft.index)
                 }
             },
             onDismiss = onCancelEdit
@@ -451,6 +456,7 @@ private fun TranslationProgressHeader(entries: List<PoEntry>, pluralCount: Int) 
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun EntryListSupportingContent(
     entry: PoEntry,
@@ -461,7 +467,7 @@ private fun EntryListSupportingContent(
         if (entry.isFuzzy)    add(Pair(stringResource(R.string.badge_fuzzy),    BadgeType.FUZZY))
         if (entry.isPlural)   add(Pair(stringResource(R.string.badge_plural),   BadgeType.PLURAL))
         if (entry.isObsolete) add(Pair(stringResource(R.string.badge_obsolete), BadgeType.OBSOLETE))
-        entry.msgctxt?.let    { add(Pair("ctx: ${it.take(20)}",                 BadgeType.CONTEXT)) }
+        entry.msgctxt?.let { add(Pair(stringResource(R.string.badge_context, it.take(20)), BadgeType.CONTEXT)) }
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -482,7 +488,8 @@ private fun EntryListSupportingContent(
         }
 
         if (badges.isNotEmpty()) {
-            Row(
+            FlowRow(
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 badges.forEach { (label, type) ->

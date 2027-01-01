@@ -36,7 +36,7 @@ data class PoEntry(
 
 // After confirming an edit, Compose still has the previous snapshot. Never reopen
 // the just-confirmed entry, even if it used to be the last untranslated message.
-fun List<PoEntry>.nextUntranslated(pluralCount: Int, after: Int? = null): Int? {
+fun List<PoEntry>.nextUnfinished(pluralCount: Int, after: Int? = null): Int? {
     val start = (after ?: -1) + 1
     val count = if (after == null) size else size - 1
     for (offset in 0 until count) {
