@@ -1,0 +1,6 @@
+• Keep draft translations when rotating the screen.
+• Cancel edits without losing the fuzzy flag.
+• Count partially translated plurals as unfinished.
+• Close the dialog after confirming the last translation.
+• Preserve adjacent messages, sparse plural forms and trailing comments.
+• Show errors when opening unsupported files and reject invalid UTF-8.

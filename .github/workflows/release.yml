@@ -25,28 +25,31 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Extract version from tag
+      - name: Verify release tag and source version
         id: version
         run: |
-          VERSION=${GITHUB_REF#refs/tags/v}
-          MAJOR=$(echo "$VERSION" | cut -d. -f1)
-          MINOR=$(echo "$VERSION" | cut -d. -f2)
-          PATCH=$(echo "$VERSION" | cut -d. -f3)
-          VERSION_CODE=$((MAJOR * 10000 + MINOR * 100 + PATCH))
+          VERSION=${GITHUB_REF_NAME#v}
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          read -r MAJOR MINOR PATCH <<< "${VERSION//./ }"
+          VERSION_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
+          grep -Fx "        versionName = \"$VERSION\"" app/build.gradle.kts
+          grep -Fx "        versionCode = $VERSION_CODE" app/build.gradle.kts
           echo "name=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
 
-      - name: Decode keystore
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > "${{ github.workspace }}/release.keystore"
+      - name: Run tests and lint
+        run: ./gradlew test lint
 
-      - name: Run tests and build release APK
+      - name: Build signed release APK
         run: |
-          ./gradlew test assembleRelease \
-            -Dorg.gradle.java.home="$JAVA_HOME" \
-            -PversionName="${{ steps.version.outputs.name }}" \
-            -PversionCode="${{ steps.version.outputs.code }}"
+          set -eu
+          umask 077
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          printf '%s' "${KEYSTORE_BASE64:?Missing release keystore}" | base64 --decode > "$KEYSTORE_PATH"
+          unset KEYSTORE_BASE64
+          ./gradlew --no-daemon assembleRelease
         env:
-          KEYSTORE_PATH: ${{ github.workspace }}/release.keystore
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}

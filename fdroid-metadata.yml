@@ -1,51 +1,25 @@
-# F-Droid submission metadata
-# Submit this file as metadata/su.some.gettexteditor.yml
-# in a Merge Request to https://gitlab.com/fdroid/fdroiddata
-
 Categories:
-  - Office
+  - Development
+  - Text Editor
 License: Apache-2.0
 AuthorName: a-d-polevoi
-AuthorEmail: a.d.polevoi@gmail.com
 SourceCode: https://github.com/a-d-polevoi/android-gettext-editor
 IssueTracker: https://github.com/a-d-polevoi/android-gettext-editor/issues
-Changelog: https://github.com/a-d-polevoi/android-gettext-editor/releases
 
 AutoName: Gettext Editor
-Summary: Edit gettext .po and .pot translation files on Android
-Description: |-
-  A simple, focused editor for gettext .po and .pot translation files.
-
-  Open any .po or .pot file from your file manager or any app that can share
-  files. Browse all translation entries, spot untranslated strings at a glance
-  (highlighted in a distinct color), tap an entry to edit its translation, and
-  save — all without leaving your device.
-
-  Features:
-
-  * Open .po / .pot files via the file picker or from external apps (ACTION_VIEW)
-  * Full list of all entries with status icons and translation progress bar
-  * Search by source or translation; filter by All / Untranslated / Fuzzy
-  * "Next Untranslated" button to jump to the next entry needing work
-  * Edit translations with a multiline text field; source string stays visible
-  * Plural forms (msgid_plural / msgstr[N]) and message context (msgctxt) supported
-  * Save changes back to the original file
-  * Round-trip safe: preserves comments, header metadata, and obsolete entries
-  * Works fully offline — no internet permission, no analytics, no tracking
-
-Binaries: https://github.com/a-d-polevoi/android-gettext-editor/releases/download/v%v/gettexteditor-%v.apk
 
 RepoType: git
-Repo: https://github.com/a-d-polevoi/android-gettext-editor
+Repo: https://github.com/a-d-polevoi/android-gettext-editor.git
 
 Builds:
-  - versionName: 0.4.0
-    versionCode: 400
-    commit: v0.4.0
+  - versionName: 0.4.1
+    versionCode: 401
+    commit: v0.4.1
+    subdir: app
     gradle:
       - yes
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags
-CurrentVersion: 0.4.0
-CurrentVersionCode: 400
+CurrentVersion: 0.4.1
+CurrentVersionCode: 401
