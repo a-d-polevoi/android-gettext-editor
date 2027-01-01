@@ -1,66 +1,136 @@
 name: Release
 
 on:
+  workflow_dispatch:
   push:
-    tags:
-      - 'v*.*.*'
+    branches: [main]
+    # Changes to the release pipeline run a private verification. Only tags publish.
+    paths:
+      - .github/workflows/release.yml
+      - scripts/verify-apk.sh
+      - scripts/verification-requirements.txt
+    tags: ['v*.*.*']
+
+permissions:
+  contents: read
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        source: [checkout, archive]
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
           java-version: '21'
-          distribution: 'temurin'
-          cache: gradle
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Verify release tag and source version
-        id: version
+      - name: Check Android SDK
         run: |
-          VERSION=${GITHUB_REF_NAME#v}
-          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          read -r MAJOR MINOR PATCH <<< "${VERSION//./ }"
-          VERSION_CODE=$((10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH))
-          grep -Fx "        versionName = \"$VERSION\"" app/build.gradle.kts
-          grep -Fx "        versionCode = $VERSION_CODE" app/build.gradle.kts
-          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
-
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" || ! -x "$ANDROID_HOME/build-tools/34.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;34.0.0"
+          fi
       - name: Run tests and lint
-        run: ./gradlew test lint
-
-      - name: Build signed release APK
+        if: matrix.source == 'checkout'
+        run: ./gradlew --no-build-cache test lint
+      - name: Build unsigned APK
         run: |
-          set -eu
-          umask 077
-          trap 'rm -f "$KEYSTORE_PATH"' EXIT
-          printf '%s' "${KEYSTORE_BASE64:?Missing release keystore}" | base64 --decode > "$KEYSTORE_PATH"
-          unset KEYSTORE_BASE64
-          ./gradlew --no-daemon assembleRelease
+          if [[ '${{ matrix.source }}' == archive ]]; then
+            mkdir "$RUNNER_TEMP/source"
+            git archive HEAD | tar -xf - -C "$RUNNER_TEMP/source"
+            cd "$RUNNER_TEMP/source"
+          fi
+          ./gradlew --no-build-cache :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/${{ matrix.source }}.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-${{ matrix.source }}
+          path: ${{ runner.temp }}/${{ matrix.source }}.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  verify:
+    needs: build
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: unsigned-*
+          merge-multiple: true
+      - name: Compare unsigned builds and validate package and version
+        id: version
+        shell: bash
+        run: |
+          cmp checkout.apk archive.apk
+          sha256sum checkout.apk archive.apk
+          tools="$ANDROID_HOME/build-tools/34.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0"
+          fi
+          echo "$tools" >> "$GITHUB_PATH"
+          "$tools/aapt" dump badging checkout.apk > badging.txt
+          grep -q "^package: name='su\.some\.gettexteditor' " badging.txt
+          version=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" badging.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]]
+          fi
+          IFS=. read -r major minor patch <<< "$version"
+          code=$((10#$major * 10000 + 10#$minor * 100 + 10#$patch))
+          grep -q "^package: .*versionCode='$code' " badging.txt
+          echo "apk=gettexteditor-$version.apk" >> "$GITHUB_OUTPUT"
+      - name: Sign with the existing GitHub key
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PATH: ${{ runner.temp }}/release.keystore
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-
-      - name: Rename APK
+        shell: bash
         run: |
-          mv app/build/outputs/apk/release/app-release.apk \
-             app/build/outputs/apk/release/gettexteditor-${{ steps.version.outputs.name }}.apk
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+          umask 077
+          keystore=$(mktemp)
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "${KEYSTORE_BASE64:?Missing signing key}" | base64 --decode > "$keystore"
+          unset KEYSTORE_BASE64
+          apksigner sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --v4-signing-enabled false \
+            --out "${{ steps.version.outputs.apk }}" checkout.apk
+      - name: Check v0.4.0 certificate and reproduce signed APK byte for byte
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/verify"
+          source "$RUNNER_TEMP/verify/bin/activate"
+          pip install --only-binary=:all: --require-hashes -r scripts/verification-requirements.txt
+          scripts/verify-apk.sh "${{ steps.version.outputs.apk }}" archive.apk
+          sha256sum checkout.apk archive.apk "${{ steps.version.outputs.apk }}" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          generate_release_notes: true
-          files: app/build/outputs/apk/release/gettexteditor-${{ steps.version.outputs.name }}.apk
+          name: verified-apk
+          path: ${{ steps.version.outputs.apk }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: verified-apk
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "gettexteditor-${GITHUB_REF_NAME#v}.apk" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
