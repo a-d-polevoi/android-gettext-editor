@@ -15,7 +15,7 @@ Binaries: https://github.com/a-d-polevoi/android-gettext-editor/releases/downloa
 Builds:
   - versionName: 0.4.1
     versionCode: 401
-    commit: 2080ecb743f829dd4fcb2e299588897a8ff92ea7
+    commit: ddf157bcde099ec04e4cb7ed961341dd091b1daf
     subdir: app
     gradle:
       - yes
