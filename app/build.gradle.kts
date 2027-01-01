@@ -15,7 +15,6 @@ android {
         versionCode = 401
         versionName = "0.4.1"
 
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -112,9 +111,4 @@ dependencies {
     add("testDebugImplementation", platform(libs.compose.bom))
     add("testDebugImplementation", libs.compose.ui.test.junit4)
     robolectricSdk(libs.robolectric.sdk)
-
-    androidTestImplementation(libs.androidx.junit)
-    androidTestImplementation(libs.androidx.espresso.core)
-    androidTestImplementation(platform(libs.compose.bom))
-    androidTestImplementation(libs.compose.ui.test.junit4)
 }
