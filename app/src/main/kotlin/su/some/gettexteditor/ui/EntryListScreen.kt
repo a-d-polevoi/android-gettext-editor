@@ -6,16 +6,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.paddingFromBaseline
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
@@ -46,7 +47,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,34 +54,30 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.launch
+import androidx.compose.ui.window.DialogProperties
 import su.some.gettexteditor.EditorUiState
 import su.some.gettexteditor.R
 import su.some.gettexteditor.data.PoEntry
+import su.some.gettexteditor.data.nextUntranslated
 
 private enum class StatusFilter { ALL, UNTRANSLATED, FUZZY }
 private enum class DiscardTarget { OPEN_FILE, NAVIGATE_BACK }
 private enum class BadgeType { FUZZY, PLURAL, OBSOLETE, CONTEXT }
 
-private fun PoEntry.isUntranslatedEntry(): Boolean =
-    !isHeader && !isObsolete && when {
-        isPlural -> msgstrPlurals.isEmpty() || msgstrPlurals.all { it.isEmpty() }
-        else     -> msgstr.isEmpty()
-    }
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EntryListScreen(
     uiState: EditorUiState,
-    onUpdateEntry: (index: Int, newMsgstr: String) -> Unit,
-    onUpdateEntryPlurals: (index: Int, newMsgstrPlurals: List<String>) -> Unit,
-    onClearFuzzy: (index: Int) -> Unit,
+    onBeginEdit: (Int) -> Unit,
+    onChangeDraft: (PoEntry) -> Unit,
+    onConfirmEdit: () -> Boolean,
+    onCancelEdit: () -> Unit,
     onSave: () -> Unit,
     onOpenNewFile: () -> Unit,
     onNavigateBack: () -> Unit,
@@ -91,7 +87,6 @@ fun EntryListScreen(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val snackbarHostState = remember { SnackbarHostState() }
-    var editingIndex by remember { mutableStateOf<Int?>(null) }
 
     var searchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -100,24 +95,27 @@ fun EntryListScreen(
 
     var discardTarget by remember { mutableStateOf<DiscardTarget?>(null) }
 
-    BackHandler(enabled = editingIndex == null && discardTarget == null) {
+    BackHandler(enabled = uiState.draft == null && discardTarget == null) {
+        if (uiState.isLoading) return@BackHandler
         if (uiState.isDirty) discardTarget = DiscardTarget.NAVIGATE_BACK
         else onNavigateBack()
     }
 
     val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
 
-    val filteredIndices = remember(searchQuery, statusFilter, uiState.entries) {
+    val filteredIndices = remember(searchQuery, statusFilter, uiState.entries, uiState.pluralCount) {
         val q = searchQuery.trim().lowercase()
         uiState.entries.mapIndexedNotNull { idx, e ->
+            if (e.isCommentOnly) return@mapIndexedNotNull null
             val matchesSearch = q.isEmpty() ||
                 e.msgid.lowercase().contains(q) ||
+                e.msgidPlural?.lowercase()?.contains(q) == true ||
+                e.msgctxt?.lowercase()?.contains(q) == true ||
                 e.msgstr.lowercase().contains(q) ||
                 e.msgstrPlurals.any { it.lowercase().contains(q) }
             val matchesStatus = when (statusFilter) {
                 StatusFilter.ALL          -> true
-                StatusFilter.UNTRANSLATED -> e.isUntranslatedEntry() && !e.isFuzzy
+                StatusFilter.UNTRANSLATED -> e.isUntranslated(uiState.pluralCount) && !e.isFuzzy
                 StatusFilter.FUZZY        -> e.isFuzzy
             }
             if (matchesSearch && matchesStatus) idx else null
@@ -125,25 +123,12 @@ fun EntryListScreen(
     }
 
     fun goToNextUntranslated(startAfter: Int? = null) {
-        val total = uiState.entries.size
-        if (total == 0) return
-        val start = if (startAfter != null) startAfter + 1 else 0
-        val next = (start until start + total)
-            .map { it % total }
-            .firstOrNull { idx ->
-                val e = uiState.entries[idx]
-                !e.isHeader && !e.isObsolete && (e.isUntranslatedEntry() || e.isFuzzy)
-            } ?: return
-
-        val posInFiltered = filteredIndices.indexOf(next)
-        if (posInFiltered >= 0) {
-            coroutineScope.launch { listState.animateScrollToItem(posInFiltered) }
-            editingIndex = next
-        } else {
+        val next = uiState.entries.nextUntranslated(uiState.pluralCount, startAfter) ?: return
+        if (next !in filteredIndices) {
             statusFilter = StatusFilter.ALL
             searchQuery = ""
-            pendingScrollToIndex = next
         }
+        pendingScrollToIndex = next
     }
 
     LaunchedEffect(uiState.errorMessage) {
@@ -169,14 +154,14 @@ fun EntryListScreen(
         val target = pendingScrollToIndex ?: return@LaunchedEffect
         val pos = filteredIndices.indexOf(target)
         if (pos >= 0) {
-            listState.animateScrollToItem(pos)
-            editingIndex = target
+            listState.scrollToItem(pos)
+            onBeginEdit(target)
             pendingScrollToIndex = null
         }
     }
 
-    val hasNextUntranslated = remember(uiState.entries) {
-        uiState.entries.any { !it.isHeader && !it.isObsolete && (it.isUntranslatedEntry() || it.isFuzzy) }
+    val hasNextUntranslated = remember(uiState.entries, uiState.pluralCount) {
+        uiState.entries.nextUntranslated(uiState.pluralCount) != null
     }
 
     Scaffold(
@@ -211,7 +196,7 @@ fun EntryListScreen(
                                 contentDescription = stringResource(R.string.save_file)
                             )
                         }
-                        IconButton(onClick = {
+                        IconButton(enabled = !uiState.isLoading, onClick = {
                             if (uiState.isDirty) discardTarget = DiscardTarget.OPEN_FILE
                             else onOpenNewFile()
                         }) {
@@ -267,7 +252,7 @@ fun EntryListScreen(
         floatingActionButton = {
             if (hasNextUntranslated && !uiState.isLoading) {
                 ExtendedFloatingActionButton(
-                    onClick = { goToNextUntranslated(startAfter = editingIndex) },
+                    onClick = { goToNextUntranslated() },
                     icon = { Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null) },
                     text = { Text(stringResource(R.string.next_untranslated)) }
                 )
@@ -289,99 +274,103 @@ fun EntryListScreen(
                     .fillMaxSize()
                     .padding(paddingValues)
             ) {
-                TranslationProgressHeader(entries = uiState.entries)
+                TranslationProgressHeader(uiState.entries, uiState.pluralCount)
                 HorizontalDivider()
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize()) {
-                if (filteredIndices.isEmpty() && uiState.entries.isNotEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.no_entries_match),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                items(
-                    count = filteredIndices.size,
-                    key = { pos -> filteredIndices[pos] }
-                ) { pos ->
-                    val index = filteredIndices[pos]
-                    val entry = uiState.entries[index]
-                    val isUntranslated = entry.isUntranslatedEntry()
-                    val translationPreview = when {
-                        entry.isPlural -> entry.msgstrPlurals.firstOrNull { it.isNotEmpty() }
-                        else -> entry.msgstr.ifEmpty { null }
-                    }
-                    val statusIcon: (@Composable () -> Unit)? = when {
-                        entry.isHeader || entry.isObsolete -> null
-                        entry.isFuzzy -> ({
-                            Icon(
-                                painter = painterResource(R.drawable.ic_warning),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        })
-                        isUntranslated -> ({
-                            Icon(
-                                painter = painterResource(R.drawable.ic_radio_button_unchecked),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        })
-                        else -> ({
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check_circle),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        })
-                    }
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                text = entry.msgid.ifEmpty { "(header)" },
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        leadingContent = statusIcon,
-                        supportingContent = {
-                            EntryListSupportingContent(
-                                entry = entry,
-                                translationPreview = translationPreview,
-                                isUntranslated = isUntranslated
-                            )
-                        },
-                        trailingContent = if (!entry.isObsolete) {
-                            {
-                                Icon(
-                                    imageVector = Icons.Default.Edit,
-                                    contentDescription = stringResource(R.string.edit_translation)
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = if (hasNextUntranslated) 88.dp else 0.dp)
+                ) {
+                    if (filteredIndices.isEmpty() && uiState.entries.isNotEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.no_entries_match),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                        } else null,
-                        colors = if (isUntranslated) {
-                            ListItemDefaults.colors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
-                            )
-                        } else {
-                            ListItemDefaults.colors()
-                        },
-                        modifier = Modifier.clickable(enabled = !entry.isObsolete) {
-                            editingIndex = index
                         }
-                    )
-                    HorizontalDivider()
-                }
+                    }
+                    items(
+                        count = filteredIndices.size,
+                        key = { pos -> filteredIndices[pos] }
+                    ) { pos ->
+                        val index = filteredIndices[pos]
+                        val entry = uiState.entries[index]
+                        val isUntranslated = entry.isUntranslated(uiState.pluralCount)
+                        val translationPreview = when {
+                            entry.isPlural -> entry.msgstrPlurals.firstOrNull { it.isNotEmpty() }
+                            else -> entry.msgstr.ifEmpty { null }
+                        }
+                        val statusIcon: (@Composable () -> Unit)? = when {
+                            entry.isHeader || entry.isObsolete -> null
+                            entry.isFuzzy -> ({
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_warning),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            })
+                            isUntranslated -> ({
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_radio_button_unchecked),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            })
+                            else -> ({
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_check_circle),
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            })
+                        }
+                        ListItem(
+                            headlineContent = {
+                                Text(
+                                    text = entry.msgid.ifEmpty { "(header)" },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingContent = statusIcon,
+                            supportingContent = {
+                                EntryListSupportingContent(
+                                    entry = entry,
+                                    translationPreview = translationPreview,
+                                    isUntranslated = isUntranslated
+                                )
+                            },
+                            trailingContent = if (!entry.isObsolete) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Edit,
+                                        contentDescription = stringResource(R.string.edit_translation)
+                                    )
+                                }
+                            } else null,
+                            colors = if (isUntranslated) {
+                                ListItemDefaults.colors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
+                                )
+                            } else {
+                                ListItemDefaults.colors()
+                            },
+                            modifier = Modifier.clickable(enabled = !entry.isObsolete) {
+                                onBeginEdit(index)
+                            }
+                        )
+                        HorizontalDivider()
+                    }
                 }
             }
         }
@@ -389,6 +378,8 @@ fun EntryListScreen(
 
     if (discardTarget != null) {
         AlertDialog(
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 400.dp),
             onDismissRequest = { discardTarget = null },
             title = { Text(stringResource(R.string.unsaved_changes_title)) },
             text = { Text(stringResource(R.string.unsaved_changes_message)) },
@@ -413,49 +404,38 @@ fun EntryListScreen(
         )
     }
 
-    editingIndex?.let { idx ->
-        val entry = uiState.entries.getOrNull(idx)
-        if (entry != null) {
-            EntryEditDialog(
-                entry = entry,
-                pluralCount = uiState.pluralCount,
-                onConfirmSingular = { newMsgstr ->
-                    val saved = idx
-                    onUpdateEntry(idx, newMsgstr)
-                    editingIndex = null
-                    goToNextUntranslated(startAfter = saved)
-                },
-                onConfirmPlural = { newPlurals ->
-                    val saved = idx
-                    onUpdateEntryPlurals(idx, newPlurals)
-                    editingIndex = null
-                    goToNextUntranslated(startAfter = saved)
-                },
-                onClearFuzzy = { onClearFuzzy(idx) },
-                onDismiss = { editingIndex = null }
-            )
-        }
+    uiState.draft?.let { draft ->
+        EntryEditDialog(
+            entry = draft.entry,
+            error = draft.error,
+            onChange = onChangeDraft,
+            onConfirm = {
+                if (onConfirmEdit() && !draft.entry.isHeader) {
+                    goToNextUntranslated(startAfter = draft.index)
+                }
+            },
+            onDismiss = onCancelEdit
+        )
     }
 }
 
 @Composable
-private fun TranslationProgressHeader(entries: List<PoEntry>) {
-    val translatableEntries = entries.filter { !it.isHeader && !it.isObsolete }
+private fun TranslationProgressHeader(entries: List<PoEntry>, pluralCount: Int) {
+    val translatableEntries = remember(entries) { entries.filter { it.isTranslatable } }
     val total = translatableEntries.size
-    val translated = translatableEntries.count { entry ->
-        if (entry.isPlural) entry.msgstrPlurals.any { it.isNotEmpty() }
-        else entry.msgstr.isNotEmpty()
+    val translated = remember(translatableEntries, pluralCount) {
+        translatableEntries.count { !it.isFuzzy && !it.isUntranslated(pluralCount) }
     }
-    val fuzzyCount = translatableEntries.count { it.isFuzzy }
+    val fuzzyCount = remember(translatableEntries) { translatableEntries.count { it.isFuzzy } }
     val progress = if (total > 0) translated.toFloat() / total else 0f
 
     Column(
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val translatedText = stringResource(R.string.progress_translated, translated, total)
+        val translatedText = pluralStringResource(R.plurals.progress_translated, total, translated, total)
         val summary = if (fuzzyCount > 0)
-            "$translatedText  ·  ${stringResource(R.string.progress_fuzzy, fuzzyCount)}"
+            "$translatedText  ·  ${pluralStringResource(R.plurals.progress_fuzzy, fuzzyCount, fuzzyCount)}"
         else
             translatedText
         Text(
@@ -483,37 +463,38 @@ private fun EntryListSupportingContent(
         entry.msgctxt?.let    { add(Pair("ctx: ${it.take(20)}",                 BadgeType.CONTEXT)) }
     }
 
-    if (translationPreview != null) {
-        Text(
-            text = translationPreview,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.bodySmall
-        )
-    } else if (isUntranslated) {
-        Text(
-            text = stringResource(R.string.not_translated),
-            fontStyle = FontStyle.Italic,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (translationPreview != null) {
+            Text(
+                text = translationPreview,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodySmall
+            )
+        } else if (isUntranslated) {
+            Text(
+                text = stringResource(R.string.not_translated),
+                fontStyle = FontStyle.Italic,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
-    if (badges.isNotEmpty()) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.paddingFromBaseline(top = 8.dp)
-        ) {
-            badges.forEach { (label, type) ->
-                EntryBadge(
-                    text = label,
-                    containerColor = when (type) {
-                        BadgeType.FUZZY    -> MaterialTheme.colorScheme.tertiaryContainer
-                        BadgeType.PLURAL   -> MaterialTheme.colorScheme.secondaryContainer
-                        BadgeType.OBSOLETE -> MaterialTheme.colorScheme.surfaceVariant
-                        BadgeType.CONTEXT  -> MaterialTheme.colorScheme.surfaceVariant
-                    }
-                )
+        if (badges.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                badges.forEach { (label, type) ->
+                    EntryBadge(
+                        text = label,
+                        containerColor = when (type) {
+                            BadgeType.FUZZY    -> MaterialTheme.colorScheme.tertiaryContainer
+                            BadgeType.PLURAL   -> MaterialTheme.colorScheme.secondaryContainer
+                            BadgeType.OBSOLETE -> MaterialTheme.colorScheme.surfaceVariant
+                            BadgeType.CONTEXT  -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                    )
+                }
             }
         }
     }

@@ -1,9 +1,12 @@
 package su.some.gettexteditor
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import su.some.gettexteditor.data.PoEntry
+import su.some.gettexteditor.data.nextUntranslated
 
 class PoEntryTest {
 
@@ -66,5 +69,21 @@ class PoEntryTest {
     @Test
     fun `isFuzzy does not match partial token fuzzy-more`() {
         assertFalse(PoEntry(comments = listOf("#, fuzzy-more"), msgid = "x").isFuzzy)
+    }
+
+    @Test
+    fun incompleteFormsNeedWorkEvenWhenTheFirstFormIsFilled() {
+        val plural = PoEntry(msgid = "item", msgidPlural = "items", msgstrPlurals = listOf("one", "many"))
+        assertTrue(plural.isUntranslated(3))
+        assertTrue(plural.copy(msgstrPlurals = listOf("one", "")).isUntranslated(2))
+        assertFalse(plural.isUntranslated(2))
+    }
+
+    @Test
+    fun nextWrapsWithoutReopeningTheJustConfirmedEntry() {
+        val entries = listOf(PoEntry(), PoEntry(msgid = "x"), PoEntry(msgid = "old", isObsolete = true))
+        assertEquals(1, entries.nextUntranslated(2))
+        assertNull(entries.nextUntranslated(2, after = 1))
+        assertEquals(1, (entries + PoEntry(msgid = "y")).nextUntranslated(2, after = 3))
     }
 }

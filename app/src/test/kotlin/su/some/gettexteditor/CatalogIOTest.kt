@@ -35,4 +35,10 @@ class CatalogIOTest {
         )
         assertEquals(entries, CatalogIO.read(CatalogIO.encode(entries).inputStream()))
     }
+
+    @Test
+    fun reviewedTranslationKeepsOtherFlagsAndComments() {
+        val entry = PoEntry(comments = listOf("#, fuzzy", "#. note", "#, c-format, fuzzy, fuzzy-more"))
+        assertEquals(listOf("#. note", "#, c-format, fuzzy-more"), entry.withoutFuzzy().comments)
+    }
 }

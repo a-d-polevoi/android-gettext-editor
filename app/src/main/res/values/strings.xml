@@ -35,6 +35,12 @@
     <string name="unsaved_changes_message">You have unsaved changes. Discard them?</string>
     <string name="discard_changes">Discard</string>
     <string name="keep_editing">Keep editing</string>
-    <string name="progress_translated">%1$d / %2$d translated</string>
-    <string name="progress_fuzzy">%1$d fuzzy</string>
+    <plurals name="progress_translated">
+        <item quantity="one">%1$d / %2$d translated</item>
+        <item quantity="other">%1$d / %2$d translated</item>
+    </plurals>
+    <plurals name="progress_fuzzy">
+        <item quantity="one">%1$d fuzzy</item>
+        <item quantity="other">%1$d fuzzy</item>
+    </plurals>
 </resources>

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -17,39 +19,26 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import su.some.gettexteditor.R
 import su.some.gettexteditor.data.PoEntry
 
 @Composable
 fun EntryEditDialog(
     entry: PoEntry,
-    pluralCount: Int,
-    onConfirmSingular: (newMsgstr: String) -> Unit,
-    onConfirmPlural: (newMsgstrPlurals: List<String>) -> Unit,
-    onClearFuzzy: () -> Unit,
+    error: String?,
+    onChange: (PoEntry) -> Unit,
+    onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var editText by remember(entry.msgid, entry.msgctxt) { mutableStateOf(entry.msgstr) }
-    val pluralTexts: SnapshotStateList<String>? = remember(entry.msgid, entry.msgctxt) {
-        if (entry.isPlural) {
-            val forms = entry.msgstrPlurals.toMutableList()
-            while (forms.size < pluralCount) forms.add("")
-            forms.toMutableStateList()
-        } else null
-    }
-
     AlertDialog(
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        modifier = Modifier.padding(horizontal = 24.dp).widthIn(max = 400.dp),
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.edit_translation)) },
         text = {
@@ -118,7 +107,7 @@ fun EntryEditDialog(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error
                         )
-                        TextButton(onClick = onClearFuzzy) {
+                        TextButton(onClick = { onChange(entry.withoutFuzzy()) }) {
                             Text(stringResource(R.string.clear_fuzzy))
                         }
                     }
@@ -126,8 +115,8 @@ fun EntryEditDialog(
                 }
 
                 // Translation field(s)
-                if (entry.isPlural && pluralTexts != null) {
-                    pluralTexts.forEachIndexed { i, form ->
+                if (entry.isPlural) {
+                    entry.msgstrPlurals.forEachIndexed { i, form ->
                         Text(
                             text = stringResource(R.string.plural_form_label, i),
                             style = MaterialTheme.typography.labelMedium,
@@ -136,7 +125,11 @@ fun EntryEditDialog(
                         Spacer(modifier = Modifier.height(4.dp))
                         OutlinedTextField(
                             value = form,
-                            onValueChange = { pluralTexts[i] = it },
+                            onValueChange = { value ->
+                                val forms = entry.msgstrPlurals.toMutableList()
+                                forms[i] = value
+                                onChange(entry.copy(msgstrPlurals = forms))
+                            },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 56.dp),
@@ -145,7 +138,7 @@ fun EntryEditDialog(
                             minLines = 2,
                             maxLines = 5
                         )
-                        if (i < pluralTexts.lastIndex) Spacer(modifier = Modifier.height(8.dp))
+                        if (i < entry.msgstrPlurals.lastIndex) Spacer(modifier = Modifier.height(8.dp))
                     }
                 } else {
                     Text(
@@ -155,8 +148,10 @@ fun EntryEditDialog(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     OutlinedTextField(
-                        value = editText,
-                        onValueChange = { editText = it },
+                        value = entry.msgstr,
+                        onValueChange = { onChange(entry.copy(msgstr = it)) },
+                        isError = error != null,
+                        supportingText = error?.let { { Text(it) } },
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 80.dp),
@@ -185,13 +180,7 @@ fun EntryEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                if (entry.isPlural && pluralTexts != null) {
-                    onConfirmPlural(pluralTexts.toList())
-                } else {
-                    onConfirmSingular(editText)
-                }
-            }) {
+            TextButton(onClick = onConfirm) {
                 Text(stringResource(R.string.save_file))
             }
         },

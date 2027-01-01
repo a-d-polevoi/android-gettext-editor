@@ -17,7 +17,10 @@ import su.some.gettexteditor.data.CatalogIO
 import su.some.gettexteditor.data.PoEntry
 import su.some.gettexteditor.data.PoParser
 
+data class EditDraft(val index: Int, val entry: PoEntry, val error: String? = null)
+
 data class EditorUiState(
+    val draft: EditDraft? = null,
     val fileUri: Uri? = null,
     val fileName: String = "",
     val entries: List<PoEntry> = emptyList(),
@@ -67,39 +70,42 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun updateEntry(index: Int, newMsgstr: String) {
+    fun beginEdit(index: Int) {
         _uiState.update { state ->
-            val updated = state.entries.toMutableList()
-            if (index !in updated.indices) return@update state
-            updated[index] = updated[index].copy(msgstr = newMsgstr)
-            state.copy(entries = updated, isDirty = true)
+            val entry = state.entries.getOrNull(index) ?: return@update state
+            if (state.isLoading || entry.isCommentOnly || entry.isObsolete) return@update state
+            val padded = if (entry.isPlural && entry.msgstrPlurals.size < state.pluralCount) {
+                entry.copy(msgstrPlurals = List(state.pluralCount) { entry.msgstrPlurals.getOrNull(it).orEmpty() })
+            } else entry
+            state.copy(draft = EditDraft(index, padded))
         }
     }
 
-    fun updateEntryPlurals(index: Int, newMsgstrPlurals: List<String>) {
-        _uiState.update { state ->
-            val updated = state.entries.toMutableList()
-            if (index !in updated.indices) return@update state
-            updated[index] = updated[index].copy(msgstrPlurals = newMsgstrPlurals)
-            state.copy(entries = updated, isDirty = true)
-        }
+    fun changeDraft(entry: PoEntry) {
+        _uiState.update { it.copy(draft = it.draft?.copy(entry = entry, error = null)) }
     }
 
-    fun clearFuzzy(index: Int) {
-        _uiState.update { state ->
-            val updated = state.entries.toMutableList()
-            if (index !in updated.indices) return@update state
-            val entry = updated[index]
-            val newComments = entry.comments.mapNotNull { line ->
-                if (line.startsWith("#,")) {
-                    val tokens = line.removePrefix("#,").split(",")
-                        .map { it.trim() }.filter { it.isNotEmpty() && it != "fuzzy" }
-                    if (tokens.isEmpty()) null else "#, ${tokens.joinToString(", ")}"
-                } else line
-            }
-            updated[index] = entry.copy(comments = newComments)
-            state.copy(entries = updated, isDirty = true)
+    fun cancelEdit() = _uiState.update { it.copy(draft = null) }
+
+    fun confirmEdit(): Boolean {
+        val state = _uiState.value
+        val draft = state.draft ?: return false
+        val count = try {
+            if (draft.entry.isHeader) {
+                CatalogIO.validateHeader(draft.entry.msgstr)
+                PoParser.extractPluralCount(listOf(draft.entry))
+            } else state.pluralCount
+        } catch (e: IllegalArgumentException) {
+            _uiState.value = state.copy(draft = draft.copy(error = e.message))
+            return false
         }
+        val updated = state.entries.toMutableList()
+        val previous = updated.set(draft.index, draft.entry)
+        _uiState.value = state.copy(
+            entries = updated, draft = null, pluralCount = count,
+            isDirty = state.isDirty || previous != draft.entry
+        )
+        return true
     }
 
     fun saveFile() {
