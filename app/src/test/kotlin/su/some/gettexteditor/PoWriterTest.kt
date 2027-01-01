@@ -57,26 +57,36 @@ class PoWriterTest {
     }
 
     @Test
-    fun `encodeValue single-line returns one element`() {
-        val result = PoWriter.encodeValue("Hello world")
-        assertEquals(1, result.size)
-        assertEquals("\"Hello world\"", result[0])
+    fun `single-line translations stay on the msgstr line`() {
+        val entry = PoEntry(msgid = "Hello", msgstr = "Hello world")
+        assertEquals("msgid \"Hello\"\nmsgstr \"Hello world\"\n", PoWriter.write(listOf(entry)))
     }
 
     @Test
-    fun `encodeValue multi-line starts with empty string`() {
-        val result = PoWriter.encodeValue("line1\nline2\n")
-        assertEquals("\"\"", result[0])
-        assertEquals("\"line1\\n\"", result[1])
-        assertEquals("\"line2\\n\"", result[2])
+    fun `multiline translations preserve blank lines and obsolete prefixes`() {
+        val entry = PoEntry(msgid = "old", msgstr = "one\n\ntwo\n", isObsolete = true)
+        val expected = """
+            #~ msgid "old"
+            #~ msgstr ""
+            #~ "one\n"
+            #~ "\n"
+            #~ "two\n"
+        """.trimIndent() + "\n"
+        assertEquals(expected, PoWriter.write(listOf(entry)))
+        assertEquals(entry, PoParser.parse(expected).single())
     }
 
     @Test
-    fun `escapeString handles all special characters`() {
-        assertEquals("\\\\", PoWriter.escapeString("\\"))
-        assertEquals("\\\"", PoWriter.escapeString("\""))
-        assertEquals("\\n", PoWriter.escapeString("\n"))
-        assertEquals("\\t", PoWriter.escapeString("\t"))
+    fun `quotes backslashes and whitespace are escaped in output`() {
+        val entry = PoEntry(msgid = "x", msgstr = "a\\b\t\"c\"\nnext\r")
+        val expected = """
+            msgid "x"
+            msgstr ""
+            "a\\b\t\"c\"\n"
+            "next\r"
+        """.trimIndent() + "\n"
+        assertEquals(expected, PoWriter.write(listOf(entry)))
+        assertEquals(entry, PoParser.parse(expected).single())
     }
 
     @Test
@@ -97,11 +107,7 @@ class PoWriterTest {
         val parsed = PoParser.parse(original)
         val written = PoWriter.write(parsed)
         val reparsed = PoParser.parse(written)
-        assertEquals(parsed.size, reparsed.size)
-        parsed.zip(reparsed).forEach { (orig, rep) ->
-            assertEquals(orig.msgid, rep.msgid)
-            assertEquals(orig.msgstr, rep.msgstr)
-        }
+        assertEquals(parsed, reparsed)
     }
 
     // --- msgctxt ---
@@ -186,14 +192,13 @@ class PoWriterTest {
 
     @Test
     fun `removing fuzzy from comments means no fuzzy in output`() {
-        // Simulate clearFuzzy: remove "fuzzy" token from comments
         val original = PoEntry(
             comments = listOf("#, fuzzy"),
             msgid = "src",
             msgstr = "tgt"
         )
         assertTrue(original.isFuzzy)
-        val cleared = original.copy(comments = emptyList())
+        val cleared = original.withoutFuzzy()
         assertFalse(cleared.isFuzzy)
         val written = PoWriter.write(listOf(cleared))
         assertFalse(written.contains("#, fuzzy"))
