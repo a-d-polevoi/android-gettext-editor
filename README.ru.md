@@ -40,4 +40,6 @@
 
 ## Лицензия
 
+Copyright 2026 a-d-polevoi
+
 [Apache License 2.0](LICENSE)

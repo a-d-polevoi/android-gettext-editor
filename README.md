@@ -39,4 +39,6 @@ See [Contributing](CONTRIBUTING.md) for developer notes and [F-Droid submission 
 
 ## License
 
+Copyright 2026 a-d-polevoi
+
 [Apache License 2.0](LICENSE)
