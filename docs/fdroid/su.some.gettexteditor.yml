@@ -10,14 +10,17 @@ AutoName: Gettext Editor
 
 RepoType: git
 Repo: https://github.com/a-d-polevoi/android-gettext-editor.git
+Binaries: https://github.com/a-d-polevoi/android-gettext-editor/releases/download/v%v/gettexteditor-%v.apk
 
 Builds:
   - versionName: 0.4.1
     versionCode: 401
-    commit: v0.4.1
+    commit: 2080ecb743f829dd4fcb2e299588897a8ff92ea7
     subdir: app
     gradle:
       - yes
+
+AllowedAPKSigningKeys: 8f0535a7cee89f87aa159547c4b4c930d098d98faa4221c2fc92a2a9203bdd0b
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags

@@ -34,7 +34,7 @@
 ./gradlew assembleRelease
 ```
 
-Отладочные тесты включают проверку интерфейса на API 35 с помощью Robolectric. При первом запуске Gradle загружает среду тестирования. Отладочный APK находится в `app/build/outputs/apk/debug/app-debug.apk`. Без ключа подписи релизная сборка создаёт `app/build/outputs/apk/release/app-release-unsigned.apk`.
+Отладочные тесты включают проверку интерфейса на API 35 с помощью Robolectric. При первом запуске Gradle загружает среду тестирования. Отладочный APK находится в `app/build/outputs/apk/debug/app-debug.apk`. Gradle создаёт неподписанный файл `app/build/outputs/apk/release/app-release-unsigned.apk`. GitHub Actions подписывает APK отдельно после сравнения двух независимых сборок.
 
 [Руководство для разработчиков](CONTRIBUTING.md) и [подготовка к публикации в F-Droid](docs/fdroid/) доступны на английском.
 

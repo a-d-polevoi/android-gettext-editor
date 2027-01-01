@@ -33,7 +33,7 @@ Use JDK 21, Android SDK Platform 35 and Build Tools 34.0.0. Set `ANDROID_HOME` t
 ./gradlew assembleRelease
 ```
 
-Debug tests include Robolectric UI checks on API 35. Gradle downloads the test runtime on the first run. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Without signing credentials, the release build produces `app/build/outputs/apk/release/app-release-unsigned.apk`.
+Debug tests include Robolectric UI checks on API 35. Gradle downloads the test runtime on the first run. The debug APK is at `app/build/outputs/apk/debug/app-debug.apk`. Gradle writes `app/build/outputs/apk/release/app-release-unsigned.apk`. GitHub Actions signs the APK separately after comparing two independent builds.
 
 See [Contributing](CONTRIBUTING.md) for developer notes and [F-Droid submission notes](docs/fdroid/) for the source build and release checks.
 
