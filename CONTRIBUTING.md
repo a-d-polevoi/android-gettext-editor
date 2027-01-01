@@ -5,8 +5,8 @@ Follow the [build instructions](README.md#build-and-test) and run `./gradlew tes
 ## Editor architecture
 
 - `MainActivity` opens content URIs from the system document picker or an external `ACTION_VIEW` intent.
-- `FileViewModel` owns the current document, entries and edit draft. Applying a draft commits the translation and any change to the fuzzy flag together. Cancel discards both. Only the toolbar Save action writes to the document.
-- `EntryListScreen` owns search, filtering, scroll position and the discard dialog. Navigation includes incomplete plural translations and fuzzy entries. If the next item is hidden, the screen resets the filters and scrolls after recomposition.
+- `FileViewModel` owns the current document, entries, search query, status filter and edit draft. Applying a draft commits the translation and any change to the fuzzy flag together. Cancel discards both. Only the toolbar Save action writes to the document.
+- `EntryListScreen` applies the filters and owns the scroll position and discard dialog. Navigation includes incomplete plural translations and fuzzy entries. If the next item is hidden, the screen resets the filters and scrolls after recomposition.
 - `CatalogIO` checks size, encoding and header constraints. It encodes the entire catalog before opening the output stream in `wt` mode to truncate any remaining bytes.
 - `PoParser` and `PoWriter` handle PO fields and escapes. Preserve context, comments, indexed plural forms, obsolete messages and unrelated flags. Keep the data layer independent of Android resources.
 

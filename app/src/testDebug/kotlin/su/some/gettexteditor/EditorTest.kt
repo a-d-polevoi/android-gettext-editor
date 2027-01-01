@@ -107,6 +107,49 @@ class EditorTest {
         compose.onNodeWithText("(header)").assertDoesNotExist()
     }
 
+    @Test fun searchAndReviewFilterSurviveRotationAndExcludeObsoleteMessages() {
+        load("""
+            #, fuzzy
+            msgid "Menu"
+            msgstr "Меню"
+
+            msgid "Menu bar"
+            msgstr "Панель"
+
+            #, fuzzy
+            msgid "File"
+            msgstr "Файл"
+
+            #, fuzzy
+            #~ msgid "Old menu"
+            #~ msgstr "Старое меню"
+        """.trimIndent().toByteArray())
+        compose.onNodeWithText("Fuzzy").performClick()
+        compose.onNodeWithText("Fuzzy").assertIsSelected()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("menu")
+        compose.activityRule.scenario.recreate()
+        compose.onNodeWithText("Fuzzy").assertIsSelected()
+        compose.onNode(hasSetTextAction()).assertTextContains("menu")
+        compose.onNodeWithText("Menu").assertIsDisplayed()
+        for (excluded in listOf("Old menu", "File", "Menu bar")) {
+            compose.onNodeWithText(excluded).assertDoesNotExist()
+        }
+    }
+
+    @Test fun nextUnfinishedRevealsMessageHiddenBySearchAndFilter() {
+        load("msgid \"File\"\nmsgstr \"\"\n#, fuzzy\nmsgid \"Edit\"\nmsgstr \"Правка\"".toByteArray())
+        compose.onNodeWithText("Fuzzy").performClick()
+        compose.onNodeWithContentDescription("Search").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("edit")
+        compose.onNodeWithContentDescription("Next unfinished").performClick()
+        compose.onNodeWithText("Edit Translation").assertIsDisplayed()
+        assertEquals("File", vm.uiState.value.draft?.entry?.msgid)
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("All").assertIsSelected()
+        assertEquals("", vm.uiState.value.searchQuery)
+    }
+
     @Test fun draftSurvivesRecreation() {
         load("msgid \"Test\"\nmsgstr \"Hallo\"".toByteArray())
         compose.onNodeWithText("Test").performClick()

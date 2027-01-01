@@ -67,10 +67,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import su.some.gettexteditor.EditorUiState
 import su.some.gettexteditor.R
+import su.some.gettexteditor.StatusFilter
 import su.some.gettexteditor.data.PoEntry
 import su.some.gettexteditor.data.nextUnfinished
 
-private enum class StatusFilter { ALL, UNTRANSLATED, FUZZY }
 private enum class DiscardTarget { OPEN_FILE, NAVIGATE_BACK }
 private enum class BadgeType { FUZZY, PLURAL, OBSOLETE, CONTEXT }
 
@@ -78,6 +78,8 @@ private enum class BadgeType { FUZZY, PLURAL, OBSOLETE, CONTEXT }
 @Composable
 fun EntryListScreen(
     uiState: EditorUiState,
+    onSearch: (String?) -> Unit,
+    onFilter: (StatusFilter) -> Unit,
     onBeginEdit: (Int) -> Unit,
     onChangeDraft: (PoEntry) -> Unit,
     onConfirmEdit: () -> Boolean,
@@ -92,12 +94,12 @@ fun EntryListScreen(
     val focusManager = LocalFocusManager.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var searchExpanded by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf(StatusFilter.ALL) }
+    val searchExpanded = uiState.searchQuery != null
+    val searchQuery = uiState.searchQuery.orEmpty()
+    val statusFilter = uiState.statusFilter
     var pendingScrollToIndex by remember { mutableStateOf<Int?>(null) }
 
-    var discardTarget by remember { mutableStateOf<DiscardTarget?>(null) }
+    var discardTarget by remember(uiState.fileUri) { mutableStateOf<DiscardTarget?>(null) }
 
     BackHandler(enabled = uiState.draft == null && discardTarget == null) {
         if (uiState.isLoading) return@BackHandler
@@ -120,7 +122,7 @@ fun EntryListScreen(
             val matchesStatus = when (statusFilter) {
                 StatusFilter.ALL          -> true
                 StatusFilter.UNTRANSLATED -> e.isUntranslated(uiState.pluralCount) && !e.isFuzzy
-                StatusFilter.FUZZY        -> e.isFuzzy
+                StatusFilter.FUZZY        -> e.isTranslatable && e.isFuzzy
             }
             if (matchesSearch && matchesStatus) idx else null
         }
@@ -129,8 +131,8 @@ fun EntryListScreen(
     fun goToNextUnfinished(startAfter: Int? = null) {
         val next = uiState.entries.nextUnfinished(uiState.pluralCount, startAfter) ?: return
         if (next !in filteredIndices) {
-            statusFilter = StatusFilter.ALL
-            searchQuery = ""
+            onFilter(StatusFilter.ALL)
+            if (searchExpanded) onSearch("")
         }
         pendingScrollToIndex = next
     }
@@ -148,11 +150,6 @@ fun EntryListScreen(
             snackbarHostState.showSnackbar(context.getString(R.string.file_saved))
             onClearSaveSuccess()
         }
-    }
-
-    LaunchedEffect(uiState.fileUri) {
-        searchQuery = ""
-        statusFilter = StatusFilter.ALL
     }
 
     LaunchedEffect(pendingScrollToIndex, filteredIndices) {
@@ -182,11 +179,8 @@ fun EntryListScreen(
                     },
                     actions = {
                         IconButton(onClick = {
-                            searchExpanded = !searchExpanded
-                            if (!searchExpanded) {
-                                searchQuery = ""
-                                focusManager.clearFocus()
-                            }
+                            if (searchExpanded) focusManager.clearFocus()
+                            onSearch(if (searchExpanded) null else "")
                         }) {
                             Icon(
                                 imageVector = if (searchExpanded) Icons.Default.Close else Icons.Default.Search,
@@ -215,7 +209,7 @@ fun EntryListScreen(
                 AnimatedVisibility(visible = searchExpanded) {
                     OutlinedTextField(
                         value = searchQuery,
-                        onValueChange = { searchQuery = it },
+                        onValueChange = onSearch,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 4.dp),
@@ -224,7 +218,7 @@ fun EntryListScreen(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         trailingIcon = {
                             if (searchQuery.isNotEmpty()) {
-                                IconButton(onClick = { searchQuery = "" }) {
+                                IconButton(onClick = { onSearch("") }) {
                                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.clear_search))
                                 }
                             }
@@ -241,7 +235,7 @@ fun EntryListScreen(
                     StatusFilter.entries.forEach { filter ->
                         FilterChip(
                             selected = statusFilter == filter,
-                            onClick = { statusFilter = filter },
+                            onClick = { onFilter(filter) },
                             label = {
                                 Text(stringResource(when (filter) {
                                     StatusFilter.ALL          -> R.string.filter_all

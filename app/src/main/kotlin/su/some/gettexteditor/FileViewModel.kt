@@ -20,7 +20,11 @@ import su.some.gettexteditor.data.PoParser
 
 data class EditDraft(val index: Int, val entry: PoEntry, val error: EditorError? = null)
 
+enum class StatusFilter { ALL, UNTRANSLATED, FUZZY }
+
 data class EditorUiState(
+    val searchQuery: String? = null, // null when the search field is closed
+    val statusFilter: StatusFilter = StatusFilter.ALL,
     val draft: EditDraft? = null,
     val fileUri: Uri? = null,
     val fileName: String = "",
@@ -75,6 +79,10 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun setSearchQuery(query: String?) = _uiState.update { it.copy(searchQuery = query) }
+
+    fun setStatusFilter(filter: StatusFilter) = _uiState.update { it.copy(statusFilter = filter) }
 
     fun beginEdit(index: Int) {
         _uiState.update { state ->

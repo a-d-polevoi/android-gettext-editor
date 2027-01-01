@@ -64,6 +64,8 @@ fun GettextEditorApp(
     } else {
         EntryListScreen(
             uiState = uiState,
+            onSearch = vm::setSearchQuery,
+            onFilter = vm::setStatusFilter,
             onBeginEdit = vm::beginEdit,
             onChangeDraft = vm::changeDraft,
             onConfirmEdit = vm::confirmEdit,
