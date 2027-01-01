@@ -1,10 +1,10 @@
 # F-Droid submission
 
-The candidate is Gettext Editor 0.4.1 (401), package `su.some.gettexteditor`. The app uses the Apache-2.0 license. Store text, release notes and screenshots are in [English](../../fastlane/metadata/android/en-US/) and [Russian](../../fastlane/metadata/android/ru-RU/). Keep both sets in sync. Name each changelog file after the release version code, for example `401.txt`.
+The candidate is Gettext Editor 0.4.2 (402), package `su.some.gettexteditor`. The app uses the Apache-2.0 license. Store text, release notes and screenshots are in [English](../../fastlane/metadata/android/en-US/) and [Russian](../../fastlane/metadata/android/ru-RU/). Keep both sets in sync. Name each changelog file after the release version code, for example `402.txt`.
 
 ## Source revision and eligibility
 
-The v0.4.1 tag contains a nonstandard license file. The draft recipe pins [ddf157b](https://github.com/a-d-polevoi/android-gettext-editor/commit/ddf157bcde099ec04e4cb7ed961341dd091b1daf), which restores the [standard Apache 2.0 text](../../LICENSE). Only the license, documentation and proposed F-Droid metadata changed between the tag and that revision. Verify its build against the signed v0.4.1 APK. For a newer release, update the version, code, changelogs and full source commit together.
+The draft recipe pins [838cd44](https://github.com/a-d-polevoi/android-gettext-editor/commit/838cd4497f65a9da36ac9aba73649a6d47e007fa). The [only changes since v0.4.2](https://github.com/a-d-polevoi/android-gettext-editor/compare/v0.4.2...838cd4497f65a9da36ac9aba73649a6d47e007fa) are the PNG icons for both store listings. Verify the build against the signed v0.4.2 APK. For a newer release, update the version, code, changelogs and full source commit together.
 
 Before requesting inclusion in the main F-Droid repository, check the [current quality criteria](https://f-droid.org/docs/Inclusion_Policy/#quality-control). They normally call for at least six months of active public development. If an exception applies, include supporting evidence in the merge request. The policy lists demonstrated users, an author who maintains other apps on F-Droid, and apps developed solely for an event.
 
@@ -24,7 +24,7 @@ Use a clean checkout of the exact source revision and the matching signed GitHub
 export PATH="$ANDROID_HOME/build-tools/34.0.0:$PATH"
 python3 -m pip install --only-binary=:all: --require-hashes -r scripts/verification-requirements.txt
 ./gradlew --no-build-cache clean :app:assembleRelease
-scripts/verify-apk.sh /path/to/gettexteditor-0.4.1.apk app/build/outputs/apk/release/app-release-unsigned.apk
+scripts/verify-apk.sh /path/to/gettexteditor-0.4.2.apk app/build/outputs/apk/release/app-release-unsigned.apk
 ```
 
 The check requires a single signer matching v0.4.0. It rejects debug and Preview builds. No private key is needed for verification.
@@ -37,8 +37,8 @@ Copy [su.some.gettexteditor.yml](su.some.gettexteditor.yml) into a current check
 
 ```sh
 fdroid lint -f su.some.gettexteditor
-fdroid build --test su.some.gettexteditor:401
-fdroid scanner --exit-code su.some.gettexteditor:401
+fdroid build --test su.some.gettexteditor:402
+fdroid scanner --exit-code su.some.gettexteditor:402
 ```
 
 Review the [inclusion policy](https://f-droid.org/docs/Inclusion_Policy/) and [submission guide](https://f-droid.org/docs/Submitting_to_F-Droid_Quick_Start_Guide/). Submit the metadata through a merge request to fdroiddata after the checks pass. The F-Droid maintainers review, build and publish accepted submissions.
