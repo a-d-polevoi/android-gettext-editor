@@ -7,9 +7,10 @@ data class PoEntry(
     val msgidPlural: String? = null,
     val msgstr: String = "",
     val msgstrPlurals: List<String> = emptyList(),
-    val isObsolete: Boolean = false
+    val isObsolete: Boolean = false,
+    val isCommentOnly: Boolean = false
 ) {
-    val isHeader: Boolean get() = msgid.isEmpty() && !isObsolete
+    val isHeader: Boolean get() = msgid.isEmpty() && msgctxt == null && !isObsolete && !isCommentOnly
     val isPlural: Boolean get() = msgidPlural != null
     val isFuzzy: Boolean get() = comments.any { line ->
         line.startsWith("#,") &&

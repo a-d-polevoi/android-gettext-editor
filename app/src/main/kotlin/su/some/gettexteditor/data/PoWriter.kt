@@ -7,6 +7,7 @@ object PoWriter {
         entries.forEachIndexed { index, entry ->
             // Comments are always written as-is (they already carry their own prefix: #, #., #:, #,, #~)
             entry.comments.forEach { comment -> sb.appendLine(comment) }
+            if (entry.isCommentOnly) return@forEachIndexed
 
             val p = if (entry.isObsolete) "#~ " else ""
 
