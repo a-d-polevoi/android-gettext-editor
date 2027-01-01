@@ -2,8 +2,8 @@ Edit gettext .po translation catalogs and .pot templates on your Android device.
 
 Find a message by source text, translation or context. Filter unfinished translations and fuzzy entries, then jump to the next message that needs attention. Edit individual plural forms with the source text visible. Mark a translation as reviewed when it is ready.
 
-The editor keeps comments, metadata and obsolete messages. It normalizes line wrapping and line endings when saving. Use the toolbar save button to write changes to your original document.
+The editor keeps comments, metadata and obsolete messages. It normalizes line wrapping and line endings when saving. Use Apply to confirm each edit, then Save on the toolbar to write changes to your original document.
 
 Open UTF-8 files up to 8 MiB with the system document picker. To save changes, select a document that allows writing.
 
-Works offline without Internet permission, advertising, tracking or analytics.
+Available in English and Russian. Works offline without Internet permission, advertising, tracking or analytics.

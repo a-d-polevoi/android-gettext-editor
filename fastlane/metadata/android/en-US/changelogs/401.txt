@@ -1,3 +1,5 @@
+• Use the editor in Russian or English.
+• Apply edits in memory and use Save on the toolbar to write the file.
 • Keep draft translations when rotating the screen.
 • Cancel edits without losing the fuzzy flag.
 • Count partially translated plurals as unfinished.

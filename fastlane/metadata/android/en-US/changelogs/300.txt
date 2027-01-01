@@ -1,0 +1,3 @@
+• Edit plural forms and view message context.
+• Review fuzzy translations and identify obsolete messages.
+• Preserve more escape sequences in PO files.
