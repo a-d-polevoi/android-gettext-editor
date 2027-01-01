@@ -1,14 +1,16 @@
 # Gettext Editor
 
+English · [Русский](README.ru.md)
+
 Edit UTF-8 gettext catalogs (`.po`) and templates (`.pot`) on Android 8.0 or later.
-The editor runs offline and requests no Internet permission.
+The editor runs offline and requests no Internet permission. The interface follows the system language and supports English and Russian. On Android 13 and later, you can also choose the app language in Android settings.
 
 ## Editing a catalog
 
 1. Tap **Open File** and select a document. You can also use **Open with** in a file manager that provides a compatible content URI.
 2. Search by source, plural source, context or translation. **Next unfinished** includes incomplete plural forms and messages marked for review.
 3. Edit a message. **Mark reviewed** removes the fuzzy flag when you confirm. **Cancel** discards the draft, including the flag change.
-4. Tap **Apply** in the dialog to apply the edit in memory. Use the **Save** icon in the toolbar to write changes to the original document.
+4. Tap **Apply** in the dialog to keep the edit in memory. Use the **Save** icon in the toolbar to write changes to the original document.
 
 The file provider must allow writing. Keep a backup of important files. A write interrupted by the provider may leave a partial file. Drafts survive screen rotation but can be lost when Android terminates the process.
 
