@@ -1,0 +1,4 @@
+• Search and the selected filter now survive screen rotation.
+• The Fuzzy filter skips obsolete messages and the catalog header.
+• Translations containing Unicode line and paragraph separators reopen correctly.
+• The editor catches embedded NUL characters and invalid plural counts before applying edits.

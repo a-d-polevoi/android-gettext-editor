@@ -12,8 +12,8 @@ android {
         applicationId = "su.some.gettexteditor"
         minSdk = 26
         targetSdk = 35
-        versionCode = 401
-        versionName = "0.4.1"
+        versionCode = 402
+        versionName = "0.4.2"
 
         vectorDrawables {
             useSupportLibrary = true
