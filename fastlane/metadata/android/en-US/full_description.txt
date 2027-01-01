@@ -1,9 +1,7 @@
-Edit gettext .po translation catalogs and .pot templates on your Android device.
+Gettext Editor opens .po translations and .pot templates on Android. It works offline and supports English and Russian.
 
-Find a message by source text, translation or context. Filter unfinished translations and fuzzy entries, then jump to the next message that needs attention. Edit individual plural forms with the source text visible. Mark a translation as reviewed when it is ready.
+Search by source text, translation or context. Edit each plural form in a separate field. Jump to the next missing translation or review a message marked fuzzy.
 
-The editor keeps comments, metadata and obsolete messages. It normalizes line wrapping and line endings when saving. Use Apply to confirm each edit, then Save on the toolbar to write changes to your original document.
+The editor preserves comments and obsolete messages. Apply keeps your edit in memory. Save writes changes to the original file.
 
-Open UTF-8 files up to 8 MiB with the system document picker. To save changes, select a document that allows writing.
-
-Available in English and Russian. Works offline without Internet permission, advertising, tracking or analytics.
+Open UTF-8 files up to 8 MiB. Saving requires write access.
