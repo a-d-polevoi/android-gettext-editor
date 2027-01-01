@@ -43,15 +43,8 @@ fun EntryEditDialog(
         title = { Text(stringResource(R.string.edit_translation)) },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-
-                // Context
                 if (entry.msgctxt != null) {
-                    Text(
-                        text = stringResource(R.string.context_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    FieldLabel(stringResource(R.string.context_label))
                     Text(
                         text = entry.msgctxt,
                         style = MaterialTheme.typography.bodySmall,
@@ -60,42 +53,14 @@ fun EntryEditDialog(
                     Spacer(modifier = Modifier.height(12.dp))
                 }
 
-                // Source (singular)
-                Text(
-                    text = stringResource(R.string.source_label),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                SelectionContainer {
-                    Text(
-                        text = entry.msgid,
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                // Source plural
-                if (entry.isPlural && entry.msgidPlural != null) {
+                SourceText(stringResource(R.string.source_label), entry.msgid)
+                entry.msgidPlural?.let {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.source_plural_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SelectionContainer {
-                        Text(
-                            text = entry.msgidPlural,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    SourceText(stringResource(R.string.source_plural_label), it)
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Fuzzy warning
                 if (entry.isFuzzy) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -115,15 +80,9 @@ fun EntryEditDialog(
                     Spacer(modifier = Modifier.height(8.dp))
                 }
 
-                // Translation field(s)
                 if (entry.isPlural) {
                     entry.msgstrPlurals.forEachIndexed { i, form ->
-                        Text(
-                            text = stringResource(R.string.plural_form_label, i),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        FieldLabel(stringResource(R.string.plural_form_label, i))
                         OutlinedTextField(
                             value = form,
                             onValueChange = { value ->
@@ -143,12 +102,7 @@ fun EntryEditDialog(
                     }
                     if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
                 } else {
-                    Text(
-                        text = stringResource(R.string.translation_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    FieldLabel(stringResource(R.string.translation_label))
                     OutlinedTextField(
                         value = entry.msgstr,
                         onValueChange = { onChange(entry.copy(msgstr = it)) },
@@ -164,15 +118,9 @@ fun EntryEditDialog(
                     )
                 }
 
-                // Notes / comments
                 if (entry.comments.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.notes_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    FieldLabel(stringResource(R.string.notes_label))
                     Text(
                         text = entry.comments.joinToString("\n"),
                         style = MaterialTheme.typography.bodySmall,
@@ -192,4 +140,22 @@ fun EntryEditDialog(
             }
         }
     )
+}
+
+@Composable
+private fun FieldLabel(label: String) {
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+}
+
+@Composable
+private fun SourceText(label: String, source: String) {
+    FieldLabel(label)
+    SelectionContainer {
+        Text(source, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.fillMaxWidth())
+    }
 }

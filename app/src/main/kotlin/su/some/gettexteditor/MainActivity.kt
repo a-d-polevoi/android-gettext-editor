@@ -1,6 +1,7 @@
 package su.some.gettexteditor
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -28,7 +29,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             GettextEditorTheme {
-                GettextEditorApp(initialUri = viewIntentUri?.toString())
+                GettextEditorApp(initialUri = viewIntentUri)
             }
         }
     }
@@ -37,29 +38,27 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun GettextEditorApp(
     vm: FileViewModel = viewModel(),
-    initialUri: String? = null
+    initialUri: Uri? = null
 ) {
     val uiState by vm.uiState.collectAsStateWithLifecycle()
 
-    // Open file passed via ACTION_VIEW intent on first composition
     var handled by rememberSaveable(initialUri) { mutableStateOf(false) }
     LaunchedEffect(initialUri) {
         if (!handled && initialUri != null && uiState.fileUri == null) {
             handled = true
-            vm.loadFile(android.net.Uri.parse(initialUri))
+            vm.loadFile(initialUri)
         }
     }
 
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        uri?.let { vm.loadFile(it) }
-    }
+    ) { uri -> uri?.let(vm::loadFile) }
+    val pickFile = { openDocumentLauncher.launch(arrayOf("*/*")) }
 
     if (uiState.fileUri == null && !uiState.isLoading) {
         FilePickerScreen(
             error = uiState.errorMessage?.text(),
-            onPickFile = { openDocumentLauncher.launch(arrayOf("*/*")) }
+            onPickFile = pickFile
         )
     } else {
         EntryListScreen(
@@ -71,7 +70,7 @@ fun GettextEditorApp(
             onConfirmEdit = vm::confirmEdit,
             onCancelEdit = vm::cancelEdit,
             onSave = vm::saveFile,
-            onOpenNewFile = { openDocumentLauncher.launch(arrayOf("*/*")) },
+            onOpenNewFile = pickFile,
             onNavigateBack = vm::clearFile,
             onClearError = vm::clearError,
             onClearSaveSuccess = vm::clearSaveSuccess

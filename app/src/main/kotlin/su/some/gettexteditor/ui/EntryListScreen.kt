@@ -1,6 +1,7 @@
 package su.some.gettexteditor.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -72,7 +73,6 @@ import su.some.gettexteditor.data.PoEntry
 import su.some.gettexteditor.data.nextUnfinished
 
 private enum class DiscardTarget { OPEN_FILE, NAVIGATE_BACK }
-private enum class BadgeType { FUZZY, PLURAL, OBSOLETE, CONTEXT }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -304,36 +304,13 @@ fun EntryListScreen(
                         val index = filteredIndices[pos]
                         val entry = uiState.entries[index]
                         val isUntranslated = entry.isUntranslated(uiState.pluralCount)
-                        val translationPreview = when {
-                            entry.isPlural -> entry.msgstrPlurals.firstOrNull { it.isNotEmpty() }
-                            else -> entry.msgstr.ifEmpty { null }
-                        }
                         val statusIcon: (@Composable () -> Unit)? = when {
-                            entry.isHeader || entry.isObsolete -> null
-                            entry.isFuzzy -> ({
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_warning),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.tertiary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            })
+                            !entry.isTranslatable -> null
+                            entry.isFuzzy -> ({ StatusIcon(R.drawable.ic_warning, MaterialTheme.colorScheme.tertiary) })
                             isUntranslated -> ({
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_radio_button_unchecked),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                                StatusIcon(R.drawable.ic_radio_button_unchecked, MaterialTheme.colorScheme.error)
                             })
-                            else -> ({
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_check_circle),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            })
+                            else -> ({ StatusIcon(R.drawable.ic_check_circle, MaterialTheme.colorScheme.primary) })
                         }
                         ListItem(
                             headlineContent = {
@@ -345,11 +322,7 @@ fun EntryListScreen(
                             },
                             leadingContent = statusIcon,
                             supportingContent = {
-                                EntryListSupportingContent(
-                                    entry = entry,
-                                    translationPreview = translationPreview,
-                                    isUntranslated = isUntranslated
-                                )
+                                EntryListSupportingContent(entry, isUntranslated)
                             },
                             trailingContent = if (!entry.isObsolete) {
                                 {
@@ -421,6 +394,16 @@ fun EntryListScreen(
 }
 
 @Composable
+private fun StatusIcon(@DrawableRes icon: Int, tint: Color) {
+    Icon(
+        painter = painterResource(icon),
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(20.dp)
+    )
+}
+
+@Composable
 private fun TranslationProgressHeader(entries: List<PoEntry>, pluralCount: Int) {
     val translatableEntries = remember(entries) { entries.filter { it.isTranslatable } }
     val total = translatableEntries.size
@@ -453,18 +436,12 @@ private fun TranslationProgressHeader(entries: List<PoEntry>, pluralCount: Int) 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun EntryListSupportingContent(
-    entry: PoEntry,
-    translationPreview: String?,
-    isUntranslated: Boolean
-) {
-    val badges = buildList<Pair<String, BadgeType>> {
-        if (entry.isFuzzy)    add(Pair(stringResource(R.string.badge_fuzzy),    BadgeType.FUZZY))
-        if (entry.isPlural)   add(Pair(stringResource(R.string.badge_plural),   BadgeType.PLURAL))
-        if (entry.isObsolete) add(Pair(stringResource(R.string.badge_obsolete), BadgeType.OBSOLETE))
-        entry.msgctxt?.let { add(Pair(stringResource(R.string.badge_context, it.take(20)), BadgeType.CONTEXT)) }
+private fun EntryListSupportingContent(entry: PoEntry, isUntranslated: Boolean) {
+    val translationPreview = if (entry.isPlural) {
+        entry.msgstrPlurals.firstOrNull { it.isNotEmpty() }
+    } else {
+        entry.msgstr.ifEmpty { null }
     }
-
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (translationPreview != null) {
             Text(
@@ -482,21 +459,18 @@ private fun EntryListSupportingContent(
             )
         }
 
-        if (badges.isNotEmpty()) {
+        val fuzzy = entry.isFuzzy
+        if (fuzzy || entry.isPlural || entry.isObsolete || entry.msgctxt != null) {
+            val colors = MaterialTheme.colorScheme
             FlowRow(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                badges.forEach { (label, type) ->
-                    EntryBadge(
-                        text = label,
-                        containerColor = when (type) {
-                            BadgeType.FUZZY    -> MaterialTheme.colorScheme.tertiaryContainer
-                            BadgeType.PLURAL   -> MaterialTheme.colorScheme.secondaryContainer
-                            BadgeType.OBSOLETE -> MaterialTheme.colorScheme.surfaceVariant
-                            BadgeType.CONTEXT  -> MaterialTheme.colorScheme.surfaceVariant
-                        }
-                    )
+                if (fuzzy) EntryBadge(stringResource(R.string.badge_fuzzy), colors.tertiaryContainer)
+                if (entry.isPlural) EntryBadge(stringResource(R.string.badge_plural), colors.secondaryContainer)
+                if (entry.isObsolete) EntryBadge(stringResource(R.string.badge_obsolete), colors.surfaceVariant)
+                entry.msgctxt?.let {
+                    EntryBadge(stringResource(R.string.badge_context, it.take(20)), colors.surfaceVariant)
                 }
             }
         }

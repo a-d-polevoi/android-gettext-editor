@@ -54,7 +54,6 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                     getApplication<Application>().contentResolver.openInputStream(uri)
                         ?.use(CatalogIO::read) ?: throw java.io.IOException()
                 }
-                // Content URIs have lastPathSegment like "primary:Downloads/file.po"; take the part after the last '/'
                 val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
                 val pluralCount = PoParser.extractPluralCount(entries)
                 _uiState.update {
@@ -62,8 +61,6 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                         fileUri = uri,
                         fileName = fileName,
                         entries = entries,
-                        isDirty = false,
-                        isLoading = false,
                         pluralCount = pluralCount
                     )
                 }
