@@ -15,16 +15,16 @@ internal object CatalogIO {
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
-            require(bytes.size() + count <= MAX_BYTES) { "File exceeds 8 MiB" }
+            if (bytes.size() + count > MAX_BYTES) throw CatalogException(CatalogProblem.FILE_TOO_LARGE)
             bytes.write(buffer, 0, count)
         }
         val text = try {
             bytes.toByteArray().decodeToString(throwOnInvalidSequence = true)
         } catch (_: CharacterCodingException) {
-            throw IllegalArgumentException("Convert this file to UTF-8 before editing")
+            throw CatalogException(CatalogProblem.ENCODING)
         }
         val entries = PoParser.parse(text)
-        require(entries.any { !it.isCommentOnly }) { "No gettext messages found" }
+        if (entries.none { !it.isCommentOnly }) throw CatalogException(CatalogProblem.EMPTY_CATALOG)
         entries.firstOrNull { it.isHeader }?.let { validateHeader(it.msgstr) }
         return entries
     }
@@ -32,14 +32,14 @@ internal object CatalogIO {
     fun validateHeader(header: String) {
         val name = charset.find(header)?.groupValues?.get(1) ?: return
         // Untranslated POT templates conventionally use the literal placeholder CHARSET.
-        require(name.uppercase() in setOf("UTF-8", "UTF8", "CHARSET")) {
-            "Convert this file to UTF-8 before editing"
+        if (name.uppercase() !in setOf("UTF-8", "UTF8", "CHARSET")) {
+            throw CatalogException(CatalogProblem.ENCODING)
         }
     }
 
     fun encode(entries: List<PoEntry>): ByteArray {
         val bytes = PoWriter.write(entries).encodeToByteArray(throwOnInvalidSequence = true)
-        require(bytes.size <= MAX_BYTES) { "Edited file exceeds 8 MiB" }
+        if (bytes.size > MAX_BYTES) throw CatalogException(CatalogProblem.EDIT_TOO_LARGE)
         return bytes
     }
 }

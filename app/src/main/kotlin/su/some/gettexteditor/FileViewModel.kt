@@ -13,11 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import su.some.gettexteditor.data.CatalogException
 import su.some.gettexteditor.data.CatalogIO
 import su.some.gettexteditor.data.PoEntry
 import su.some.gettexteditor.data.PoParser
 
-data class EditDraft(val index: Int, val entry: PoEntry, val error: String? = null)
+data class EditDraft(val index: Int, val entry: PoEntry, val error: EditorError? = null)
 
 data class EditorUiState(
     val draft: EditDraft? = null,
@@ -26,7 +27,7 @@ data class EditorUiState(
     val entries: List<PoEntry> = emptyList(),
     val isDirty: Boolean = false,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null,
+    val errorMessage: EditorError? = null,
     val saveSuccess: Boolean = false,
     val pluralCount: Int = 2
 )
@@ -38,13 +39,16 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
 
     fun loadFile(uri: Uri) {
         if (_uiState.value.isLoading) return
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+            _uiState.update { it.copy(errorMessage = EditorError(R.string.error_provider)) }
+            return
+        }
         _uiState.update { it.copy(isLoading = true, errorMessage = null) }
         viewModelScope.launch {
             try {
-                require(uri.scheme == ContentResolver.SCHEME_CONTENT) { "Select a document from a file provider" }
                 val entries = withContext(Dispatchers.IO) {
                     getApplication<Application>().contentResolver.openInputStream(uri)
-                        ?.use(CatalogIO::read) ?: error("Cannot open file")
+                        ?.use(CatalogIO::read) ?: throw java.io.IOException()
                 }
                 // Content URIs have lastPathSegment like "primary:Downloads/file.po"; take the part after the last '/'
                 val fileName = uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
@@ -62,9 +66,11 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val message = getApplication<Application>().getString(
-                    R.string.error_loading, e.message ?: "Unknown error"
-                )
+                val message = when (e) {
+                    is CatalogException -> e.toEditorError()
+                    is SecurityException -> EditorError(R.string.error_loading_access)
+                    else -> EditorError(R.string.error_loading)
+                }
                 _uiState.update { it.copy(isLoading = false, errorMessage = message) }
             }
         }
@@ -95,8 +101,8 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                 CatalogIO.validateHeader(draft.entry.msgstr)
                 PoParser.extractPluralCount(listOf(draft.entry))
             } else state.pluralCount
-        } catch (e: IllegalArgumentException) {
-            _uiState.value = state.copy(draft = draft.copy(error = e.message))
+        } catch (e: CatalogException) {
+            _uiState.value = state.copy(draft = draft.copy(error = e.toEditorError()))
             return false
         }
         val updated = state.entries.toMutableList()
@@ -121,15 +127,17 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
                     getApplication<Application>().contentResolver
                         .openOutputStream(uri, "wt")
                         ?.use { it.write(bytes) }
-                        ?: error("Cannot open file for writing")
+                        ?: throw java.io.IOException()
                 }
                 _uiState.update { it.copy(isLoading = false, isDirty = false, saveSuccess = true) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val message = getApplication<Application>().getString(
-                    R.string.error_saving, e.message ?: "Unknown error"
-                )
+                val message = when (e) {
+                    is CatalogException -> e.toEditorError()
+                    is SecurityException -> EditorError(R.string.error_saving_access)
+                    else -> EditorError(R.string.error_saving)
+                }
                 _uiState.update { it.copy(isLoading = false, errorMessage = message) }
             }
         }

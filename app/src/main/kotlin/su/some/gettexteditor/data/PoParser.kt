@@ -16,14 +16,14 @@ object PoParser {
 
         fun flush() {
             if (fields.isEmpty() && forms.isEmpty()) return
-            val id = requireNotNull(fields["msgid"]) { "Missing msgid" }
+            val id = fields["msgid"] ?: throw CatalogException(CatalogProblem.MISSING_ID)
             val plural = fields["msgid_plural"]
             if (plural == null) {
-                require("msgstr" in fields && forms.isEmpty()) { "Expected a single msgstr" }
+                if ("msgstr" !in fields || forms.isNotEmpty()) throw CatalogException(CatalogProblem.EXPECTED_TRANSLATION)
             } else {
-                require("msgstr" !in fields && forms.isNotEmpty()) { "Expected indexed plural forms" }
+                if ("msgstr" in fields || forms.isEmpty()) throw CatalogException(CatalogProblem.EXPECTED_FORMS)
             }
-            require(entries.size < 50000) { "Catalog exceeds 50,000 entries" }
+            if (entries.size >= 50000) throw CatalogException(CatalogProblem.TOO_MANY_ENTRIES)
             entries += PoEntry(
                 comments = comments.toList(),
                 msgctxt = fields["msgctxt"]?.toString(),
@@ -39,7 +39,7 @@ object PoParser {
             current = null
         }
 
-        require('\u0000' !in text) { "Invalid NUL in gettext file" }
+        if ('\u0000' in text) throw CatalogException(CatalogProblem.NUL_CHARACTER)
         for ((index, raw) in text.removePrefix("\uFEFF").lineSequence().withIndex()) {
             val line = raw.trim()
             if (line.isEmpty()) {
@@ -48,34 +48,34 @@ object PoParser {
             }
             if (line.startsWith("#") && (!line.startsWith("#~") || line.startsWith("#~|"))) {
                 flush()
-                require(comments.size < 10000) { "Too many comments for one message" }
+                if (comments.size >= 10000) throw CatalogException(CatalogProblem.TOO_MANY_COMMENTS, index + 1)
                 comments += line
                 continue
             }
 
             val archived = line.startsWith("#~")
             val content = line.removePrefix("#~").trimStart()
-            val error = "Invalid or unsupported PO syntax on line " + (index + 1)
+            fun syntaxError(): Nothing = throw CatalogException(CatalogProblem.SYNTAX, index + 1)
             if (content.startsWith('"')) {
-                require(archived == obsolete) { error }
-                requireNotNull(current) { error }.append(decodeString(content))
+                if (archived != obsolete) syntaxError()
+                (current ?: syntaxError()).append(decodeString(content, index + 1))
                 continue
             }
 
-            val match = requireNotNull(FIELD.matchEntire(content)) { error }
+            val match = FIELD.matchEntire(content) ?: syntaxError()
             val (key, number, value) = match.destructured
             // Blank lines between translated messages are optional.
             if (key == "msgctxt" || (key == "msgid" && "msgid" in fields)) flush()
             if (current == null) obsolete = archived
-            require(obsolete == archived) { error }
+            if (obsolete != archived) syntaxError()
             val target = StringBuilder()
             if (number.isEmpty()) {
-                require(fields.put(key, target) == null) { error }
+                if (fields.put(key, target) != null) syntaxError()
             } else {
-                val n = requireNotNull(number.toIntOrNull()) { error }
-                require(n in 0 until MAX_FORMS && forms.put(n, target) == null) { error }
+                val n = number.toIntOrNull() ?: syntaxError()
+                if (n !in 0 until MAX_FORMS || forms.put(n, target) != null) syntaxError()
             }
-            current = target.append(decodeString(value))
+            current = target.append(decodeString(value, index + 1))
         }
         flush()
         if (comments.isNotEmpty()) entries += PoEntry(comments = comments.toList(), isCommentOnly = true)
@@ -87,21 +87,22 @@ object PoParser {
         val line = header.lineSequence().firstOrNull { it.startsWith("Plural-Forms:", ignoreCase = true) }
             ?: return 2
         val digits = PLURAL_COUNT_RE.find(line)?.groupValues?.get(1) ?: return 2
-        return requireNotNull(digits.toIntOrNull()?.takeIf { it in 1..MAX_FORMS }) {
-            "Unsupported number of plural forms"
-        }
+        return digits.toIntOrNull()?.takeIf { it in 1..MAX_FORMS }
+            ?: throw CatalogException(CatalogProblem.PLURAL_COUNT)
     }
 
-    internal fun decodeString(raw: String): String {
+    internal fun decodeString(raw: String, line: Int? = null): String {
         val s = raw.trim()
-        require(s.length >= 2 && s.first() == '"' && s.last() == '"') { "Expected a quoted PO string" }
+        if (s.length < 2 || s.first() != '"' || s.last() != '"') {
+            throw CatalogException(CatalogProblem.QUOTED_STRING, line)
+        }
         val inner = s.substring(1, s.length - 1)
         val sb = StringBuilder()
         var i = 0
         while (i < inner.length) {
-            require(inner[i] != '"') { "Unescaped quote in PO string" }
+            if (inner[i] == '"') throw CatalogException(CatalogProblem.UNESCAPED_QUOTE, line)
             if (inner[i] == '\\') {
-                require(i + 1 < inner.length) { "Incomplete PO escape" }
+                if (i + 1 >= inner.length) throw CatalogException(CatalogProblem.INCOMPLETE_ESCAPE, line)
                 when (inner[i + 1]) {
                     '\\' -> { sb.append('\\');       i += 2 }
                     '"'  -> { sb.append('"');         i += 2 }
@@ -112,7 +113,7 @@ object PoParser {
                     'b'  -> { sb.append('\b');        i += 2 }
                     'f'  -> { sb.append('\u000C');    i += 2 }
                     'v'  -> { sb.append('\u000B');    i += 2 }
-                    else -> throw IllegalArgumentException("Unsupported PO escape sequence")
+                    else -> throw CatalogException(CatalogProblem.UNSUPPORTED_ESCAPE, line)
                 }
             } else {
                 sb.append(inner[i])

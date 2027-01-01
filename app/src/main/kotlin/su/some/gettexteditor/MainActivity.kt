@@ -58,7 +58,7 @@ fun GettextEditorApp(
 
     if (uiState.fileUri == null && !uiState.isLoading) {
         FilePickerScreen(
-            error = uiState.errorMessage,
+            error = uiState.errorMessage?.text(),
             onPickFile = { openDocumentLauncher.launch(arrayOf("*/*")) }
         )
     } else {

@@ -131,8 +131,9 @@ fun EntryListScreen(
         pendingScrollToIndex = next
     }
 
-    LaunchedEffect(uiState.errorMessage) {
-        uiState.errorMessage?.let {
+    val errorMessage = uiState.errorMessage?.text()
+    LaunchedEffect(errorMessage) {
+        errorMessage?.let {
             snackbarHostState.showSnackbar(it)
             onClearError()
         }
@@ -407,7 +408,7 @@ fun EntryListScreen(
     uiState.draft?.let { draft ->
         EntryEditDialog(
             entry = draft.entry,
-            error = draft.error,
+            error = draft.error?.text(),
             onChange = onChangeDraft,
             onConfirm = {
                 if (onConfirmEdit() && !draft.entry.isHeader) {

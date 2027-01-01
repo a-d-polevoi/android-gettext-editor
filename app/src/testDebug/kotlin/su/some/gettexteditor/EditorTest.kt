@@ -69,8 +69,7 @@ class EditorTest {
 
     @Test fun firstErrorIsVisible() {
         load("not a catalog".toByteArray())
-        val error = requireNotNull(vm.uiState.value.errorMessage)
-        compose.onNodeWithText(error, substring = true).assertExists()
+        compose.onNodeWithText("Line 1 — Invalid or unsupported PO syntax.").assertIsDisplayed()
     }
 
     @Test fun nonUtf8IsNotSilentlyCorrupted() {
@@ -142,7 +141,7 @@ class EditorTest {
         awaitFileOperation()
         assertTrue(vm.uiState.value.isDirty)
         assertEquals("New", vm.uiState.value.entries.single().msgstr)
-        compose.onNodeWithText("No storage", substring = true).assertExists()
+        compose.onNodeWithText("Could not save the file", substring = true).assertExists()
     }
 
     @Test fun unsupportedUriIsRejected() {
