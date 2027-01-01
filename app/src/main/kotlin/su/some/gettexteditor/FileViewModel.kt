@@ -97,6 +97,7 @@ class FileViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         val draft = state.draft ?: return false
         val count = try {
+            CatalogIO.validateTranslation(draft.entry)
             if (draft.entry.isHeader) {
                 CatalogIO.validateHeader(draft.entry.msgstr)
                 PoParser.extractPluralCount(listOf(draft.entry))

@@ -141,6 +141,7 @@ fun EntryEditDialog(
                         )
                         if (i < entry.msgstrPlurals.lastIndex) Spacer(modifier = Modifier.height(8.dp))
                     }
+                    if (error != null) Text(error, color = MaterialTheme.colorScheme.error)
                 } else {
                     Text(
                         text = stringResource(R.string.translation_label),

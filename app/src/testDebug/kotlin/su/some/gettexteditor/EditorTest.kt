@@ -59,6 +59,18 @@ class EditorTest {
         compose.onNodeWithText("Edit Translation").assertDoesNotExist()
     }
 
+    @Test fun nulInPluralDraftCannotCorruptSavedCatalog() {
+        load("msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"x\"\nmsgstr[1] \"y\"".toByteArray())
+        compose.runOnIdle {
+            vm.beginEdit(0)
+            vm.changeDraft(vm.uiState.value.draft!!.entry.copy(msgstrPlurals = listOf("x", "y\u0000")))
+        }
+        compose.onNodeWithText("Apply").performClick()
+        compose.onNodeWithText("The file contains a NUL character.").assertExists()
+        assertEquals("y", vm.uiState.value.entries.single().msgstrPlurals[1])
+        compose.onNodeWithContentDescription("Save").assertIsNotEnabled()
+    }
+
     @Test fun cancelPreservesFuzzy() {
         load("#, fuzzy\nmsgid \"Test\"\nmsgstr \"Hallo\"".toByteArray())
         compose.onNodeWithText("Test").performClick()

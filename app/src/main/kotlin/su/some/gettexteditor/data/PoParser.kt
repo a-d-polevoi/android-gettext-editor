@@ -3,8 +3,8 @@ package su.some.gettexteditor.data
 object PoParser {
     // Limit both sparse indices and editor fields allocated from untrusted input.
     private const val MAX_FORMS = 32
-    private val FIELD = Regex("""(msgctxt|msgid_plural|msgid|msgstr(?:\[(\d+)])?)\s+(.+)""")
-    private val PLURAL_COUNT_RE = Regex("""\bnplurals\s*=\s*(\d+)""")
+    private val FIELD = Regex("""(msgctxt|msgid_plural|msgid|msgstr(?:\[(\d+)])?)\s+(.+)""", RegexOption.DOT_MATCHES_ALL)
+    private val PLURAL_COUNT_RE = Regex("""\bnplurals\s*=([^;]*)""")
 
     fun parse(text: String): List<PoEntry> {
         val entries = mutableListOf<PoEntry>()
@@ -86,7 +86,9 @@ object PoParser {
         val header = entries.firstOrNull { it.isHeader }?.msgstr ?: return 2
         val line = header.lineSequence().firstOrNull { it.startsWith("Plural-Forms:", ignoreCase = true) }
             ?: return 2
-        val digits = PLURAL_COUNT_RE.find(line)?.groupValues?.get(1) ?: return 2
+        val digits = PLURAL_COUNT_RE.find(line)?.groupValues?.get(1)?.trim() ?: return 2
+        // Untranslated gettext templates may still have the literal placeholder.
+        if (digits == "INTEGER") return 2
         return digits.toIntOrNull()?.takeIf { it in 1..MAX_FORMS }
             ?: throw CatalogException(CatalogProblem.PLURAL_COUNT)
     }

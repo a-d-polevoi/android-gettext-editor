@@ -43,4 +43,22 @@ class CatalogIOTest {
         val entry = PoEntry(comments = listOf("#, fuzzy", "#. note", "#, c-format, fuzzy, fuzzy-more"))
         assertEquals(listOf("#. note", "#, c-format, fuzzy-more"), entry.withoutFuzzy().comments)
     }
+
+    @Test
+    fun rejectsEmbeddedNulBeforeWritingAnyTranslation() {
+        for (entry in listOf(
+            PoEntry(msgstr = "Language: ru\u0000"),
+            PoEntry(msgid = "Hello", msgstr = "Прив\u0000ет"),
+            PoEntry(msgid = "one", msgidPlural = "many", msgstrPlurals = listOf("a", "b\u0000"))
+        )) {
+            val error = assertThrows(CatalogException::class.java) { CatalogIO.encode(listOf(entry)) }
+            assertEquals(CatalogProblem.NUL_CHARACTER, error.problem)
+        }
+    }
+
+    @Test
+    fun preservesUnicodeLineAndParagraphSeparatorsInsideTranslations() {
+        val entries = listOf(PoEntry(msgid = "text", msgstr = "first\u2028second\u2029third\u0085"))
+        assertEquals(entries, CatalogIO.read(CatalogIO.encode(entries).inputStream()))
+    }
 }

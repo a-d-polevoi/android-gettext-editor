@@ -70,4 +70,16 @@ class CatalogRegressionTest {
             PoParser.parse("msgid \"x\"\nmsgid_plural \"xs\"\nmsgstr[2147483647] \"x\"")
         }
     }
+
+    @Test
+    fun invalidPluralCountsDoNotSilentlyChooseTheWrongNumberOfFields() {
+        fun count(value: String) = PoParser.extractPluralCount(
+            PoParser.parse("msgid \"\"\nmsgstr \"Plural-Forms: nplurals=$value; plural=n;\"")
+        )
+        for (bad in listOf("-1", "3oops", "2.5", "", "33")) {
+            assertThrows(IllegalArgumentException::class.java) { count(bad) }
+        }
+        assertEquals(2, count("INTEGER")) // gettext POT placeholder
+        assertEquals(3, count(" 3 "))
+    }
 }

@@ -37,7 +37,14 @@ internal object CatalogIO {
         }
     }
 
+    fun validateTranslation(entry: PoEntry) {
+        if ('\u0000' in entry.msgstr || entry.msgstrPlurals.any { '\u0000' in it }) {
+            throw CatalogException(CatalogProblem.NUL_CHARACTER)
+        }
+    }
+
     fun encode(entries: List<PoEntry>): ByteArray {
+        entries.forEach(::validateTranslation)
         val bytes = PoWriter.write(entries).encodeToByteArray(throwOnInvalidSequence = true)
         if (bytes.size > MAX_BYTES) throw CatalogException(CatalogProblem.EDIT_TOO_LARGE)
         return bytes
